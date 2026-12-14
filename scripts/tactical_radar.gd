@@ -41,6 +41,8 @@ func draw_symbol(point: Vector2, kind: String, locked: bool = false) -> void:
 			]), HOSTILE)
 		"target":
 			draw_rect(Rect2(point - Vector2(3, 3), Vector2(6, 6)), TARGET, false, 1.5)
+		"debris":
+			draw_circle(point, 3.0, Color("a9a4b3"))
 		"objective":
 			draw_arc(point, 6.0, 0.0, TAU, 32, Color("f0e8bd"), 1.8, true)
 			draw_circle(point, 1.6, Color("f0e8bd"))

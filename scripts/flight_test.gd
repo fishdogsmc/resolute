@@ -8,6 +8,7 @@ extends Node2D
 @onready var flight_audio: Node2D = $FlightAudio
 @onready var carrier: Node2D = $Resolute
 @onready var acceptance: Node2D = $Acceptance
+@onready var debris: Node2D = $DebrisCourse
 @onready var command_panel: PanelContainer = $HUD/CommandPanel
 @onready var command_label: Label = $HUD/CommandPanel/Margin/CommandLabel
 @onready var equipment_panel: PanelContainer = $HUD/EquipmentPanel
@@ -183,6 +184,7 @@ func _process(delta: float) -> void:
 	if not bool(specter.call("is_deployed")):
 		lock_id = -1
 	var tracks: Array[Dictionary] = combat.call("radar_tracks")
+	tracks.append_array(debris.call("radar_tracks"))
 	tracks.append({"position": carrier.call("dock_position"), "kind": "home", "id": -1})
 	if bool(acceptance.call("has_objective")):
 		tracks.append({"position": acceptance.call("objective_position"), "kind": "objective", "id": -1})

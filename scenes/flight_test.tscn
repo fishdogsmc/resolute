@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/flight_test.gd" id="1_range"]
 [ext_resource type="Script" path="res://scripts/specter.gd" id="2_ship"]
@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://scripts/flight_audio.gd" id="5_audio"]
 [ext_resource type="Script" path="res://scripts/resolute_bay.gd" id="6_bay"]
 [ext_resource type="Script" path="res://scripts/acceptance_exercise.gd" id="7_acceptance"]
+[ext_resource type="Script" path="res://scripts/debris_course.gd" id="8_debris"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_ship"]
 radius = 25.0
@@ -20,6 +21,9 @@ script = ExtResource("6_bay")
 
 [node name="CombatRange" type="Node2D" parent="."]
 script = ExtResource("3_combat")
+
+[node name="DebrisCourse" type="Node2D" parent="."]
+script = ExtResource("8_debris")
 
 [node name="Specter" type="CharacterBody2D" parent="."]
 motion_mode = 1
