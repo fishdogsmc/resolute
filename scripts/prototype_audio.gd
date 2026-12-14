@@ -15,8 +15,8 @@ static func buffer_for(seconds: float) -> PackedFloat32Array:
 	samples.resize(roundi(seconds * RATE))
 	return samples
 
-static func hz(note: int) -> float:
-	return 440.0 * pow(2.0, (float(note) - 69.0) / 12.0)
+static func hz(pitch: int) -> float:
+	return 440.0 * pow(2.0, (float(pitch) - 69.0) / 12.0)
 
 static func note(samples: PackedFloat32Array, start: float, duration: float, pitch: int, gain: float, voice: int, attack: float, release: float) -> void:
 	var count := roundi(duration * RATE)

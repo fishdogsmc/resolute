@@ -188,7 +188,7 @@ func _process(delta: float) -> void:
 		tracks.append({"position": acceptance.call("objective_position"), "kind": "objective", "id": -1})
 	radar.call("update_picture", specter.global_position, heading, MARKERS, tracks, lock_id)
 	var lock_text := "MISSILE LOCK" if lock_id >= 0 else "NO MISSILE LOCK"
-	status.text = "R-S1 SPECTER  |  FLEET ACCEPTANCE\n%s / %04.0f u/s | %s\nSHIELD %03.0f%% / HULL %03.0f%% / BOOST %03.0f%%\nA: %s\nB: %s\nU: %s\n%s\n%s\n\n%s\n\nWASD / MOUSE / SHIFT / LMB A / RMB B\nF UTILITY / Q EQUIPMENT / C COMMAND / E INTERACT / T RESET\nPAD: STICKS / RB / RT / LT / B / LB / X / A / BACK" % [mode, specter.velocity.length(), threat, float(specter.call("shield_percent")), float(specter.call("hull_percent")), float(specter.get("boost_reserve")) * 100.0, str(specter.call("slot_status", 0)), str(specter.call("slot_status", 1)), lock_text, recovery_text, str(acceptance.call("status_text"))]
+	status.text = "R-S1 SPECTER  |  FLEET ACCEPTANCE\n%s / %04.0f u/s | %s\nSHIELD %03.0f%% / HULL %03.0f%% / BOOST %03.0f%%\nA: %s\nB: %s\nU: %s\n%s\n%s\n\n%s\n\nWASD / MOUSE / SHIFT / LMB A / RMB B\nF UTILITY / Q EQUIPMENT / C COMMAND / E INTERACT / T RESET\nPAD: STICKS / RB / RT / LT / B / LB / X / A / BACK" % [mode, specter.velocity.length(), threat, float(specter.call("shield_percent")), float(specter.call("hull_percent")), float(specter.get("boost_reserve")) * 100.0, str(specter.call("slot_status", 0)), str(specter.call("slot_status", 1)), str(specter.call("slot_status", 2)), lock_text, recovery_text, str(acceptance.call("status_text"))]
 	equipment_panel.visible = bool(specter.get("equipment_open"))
 	if equipment_panel.visible:
 		equipment_label.text = str(specter.call("equipment_menu_text"))
