@@ -31,7 +31,7 @@ var scan_waves: Array[Dictionary] = []
 var target_serial: int = 0
 var hostile_bolts: Array[Dictionary] = []
 
-func reset_targets(center: Vector2) -> void:
+func clear_exercise() -> void:
 	targets.clear()
 	bolts.clear()
 	hostile_bolts.clear()
@@ -41,13 +41,37 @@ func reset_targets(center: Vector2) -> void:
 	contacts.clear()
 	scan_waves.clear()
 	target_serial = 0
+	queue_redraw()
+
+func prepare_contacts(center: Vector2) -> void:
+	contacts.clear()
+	scan_waves.clear()
+	contacts.append({"position": center + Vector2(210, -310), "label": "RECOVERY BEACON", "revealed": false})
+	contacts.append({"position": center + Vector2(-290, -205), "label": "CARGO CONTAINER", "revealed": false})
+	contacts.append({"position": center + Vector2(135, 385), "label": "DERELICT TRANSPONDER", "revealed": false})
+	queue_redraw()
+
+func prepare_targets(center: Vector2, hostile: bool) -> void:
+	targets.clear()
+	bolts.clear()
+	missiles.clear()
+	hostile_bolts.clear()
+	if hostile:
+		add_target(center + Vector2(285, 165), 85.0, 1.0, 1.4)
+		add_target(center + Vector2(-240, -150), 100.0, -0.5, -1.1)
+	else:
+		add_target(center + Vector2(330, -140), 0.0, 0.0, 0.0)
+		add_target(center + Vector2(-320, 130), 0.0, 0.0, 0.0)
+	queue_redraw()
+
+func reset_targets(center: Vector2) -> void:
+	# Retain the original unsequenced range for isolated subsystem testing.
+	clear_exercise()
+	prepare_contacts(center)
 	add_target(center + Vector2(330, -140), 0.0, 0.0, 0.0)
 	add_target(center + Vector2(-320, 130), 0.0, 0.0, 0.0)
 	add_target(center + Vector2(285, 165), 85.0, 1.0, 1.4)
 	add_target(center + Vector2(-240, -150), 100.0, -0.5, -1.1)
-	contacts.append({"position": center + Vector2(210, -310), "label": "RECOVERY BEACON", "revealed": false})
-	contacts.append({"position": center + Vector2(-290, -205), "label": "CARGO CONTAINER", "revealed": false})
-	contacts.append({"position": center + Vector2(135, 385), "label": "DERELICT TRANSPONDER", "revealed": false})
 	queue_redraw()
 
 func add_target(center: Vector2, radius: float, phase: float, orbit_rate: float) -> void:

@@ -41,6 +41,9 @@ func draw_symbol(point: Vector2, kind: String, locked: bool = false) -> void:
 			]), HOSTILE)
 		"target":
 			draw_rect(Rect2(point - Vector2(3, 3), Vector2(6, 6)), TARGET, false, 1.5)
+		"objective":
+			draw_arc(point, 6.0, 0.0, TAU, 32, Color("f0e8bd"), 1.8, true)
+			draw_circle(point, 1.6, Color("f0e8bd"))
 		"home":
 			draw_rect(Rect2(point - Vector2(6, 4), Vector2(12, 8)), NAV, false, 1.8)
 			draw_line(point + Vector2(-3, 4), point + Vector2(-3, 7), NAV, 1.5, true)
@@ -94,15 +97,16 @@ func _draw() -> void:
 	for track in tracks:
 		var world_position: Vector2 = track["position"]
 		var kind := str(track["kind"])
-		if not is_in_range(world_position) and kind != "home":
+		if not is_in_range(world_position) and kind != "home" and kind != "objective":
 			continue
 		var point := radar_point(world_position, center, radius - 7.0)
-		if kind == "home":
-			point = center + (point - center).limit_length(radius - 7.0)
+		if kind == "home" or kind == "objective":
+			point = center + (point - center).limit_length(radius - 9.0)
 		var locked := locked_id >= 0 and int(track["id"]) == locked_id
 		draw_symbol(point, kind, locked)
-		if kind == "home" and point.distance_to(center) > 15.0:
-			draw_string(ThemeDB.fallback_font, point + Vector2(-4, -8), "R", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, NAV)
+		if (kind == "home" or kind == "objective") and point.distance_to(center) > 15.0:
+			var marker_label := "R" if kind == "home" else "O"
+			draw_string(ThemeDB.fallback_font, point + Vector2(-4, -8), marker_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, NAV if kind == "home" else Color("f0e8bd"))
 
 	# Ownship stays centered; its heading rotates but the map never does.
 	var nose := own_heading.normalized()
