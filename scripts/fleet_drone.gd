@@ -12,6 +12,10 @@ func set_pilot_selected(selected: bool) -> void:
 		hold_position()
 	queue_redraw()
 
+func scroll_equipment(direction: int) -> void:
+	if equipment_open:
+		selected_equipment = posmod(selected_equipment + direction, EQUIPMENT_NAMES.size())
+
 func _physics_process(delta: float) -> void:
 	# A launch can finish after the pilot has selected another drone.
 	# It must enter station keeping rather than read global input.

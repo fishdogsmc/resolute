@@ -2,9 +2,8 @@ extends Node2D
 ## Isolated fleet combat range. The completed single-drone tutorial remains
 ## a separate scene. Deployed platforms retain individual flight and damage state.
 
-enum Menu { NONE, FLEET, COMMAND_TARGET, COMMAND_ACTION }
 const DRONE_NAMES: Array[String] = ["R-S1 SPECTER", "R-S2 WARDEN"]
-const COMMANDS: Array[String] = ["Hold / cancel return", "Return and dock"]
+const DIRECT_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5]
 const MARKERS: Array[Vector2] = [Vector2.ZERO, Vector2(850, -400), Vector2(-900, 700)]
 const RANGE_EDGE: int = 5000
 
@@ -15,14 +14,11 @@ const RANGE_EDGE: int = 5000
 @onready var radar: Control = $HUD/TacticalRadar
 @onready var flight_audio: Node2D = $FlightAudio
 @onready var status: Label = $HUD/Status
-@onready var menu_panel: PanelContainer = $HUD/CommandPanel
-@onready var menu_label: Label = $HUD/CommandPanel/Margin/CommandLabel
+@onready var fleet_label: Label = $HUD/FleetPanel/Margin/FleetLabel
 @onready var equipment_panel: PanelContainer = $HUD/EquipmentPanel
 @onready var equipment_label: Label = $HUD/EquipmentPanel/Margin/EquipmentLabel
 
 var selected_index: int = 0
-var menu: Menu = Menu.NONE
-var choice: int = 0
 var command_target: int = 0
 var notice: String = ""
 var disabled_notified: Array[int] = []
@@ -67,7 +63,9 @@ func _ready() -> void:
 		trigger.axis = JOY_AXIS_TRIGGER_LEFT
 		trigger.axis_value = 1.0
 		InputMap.action_add_event("fire_secondary", trigger)
-	bind_button("autonomous_menu", KEY_C, JOY_BUTTON_X)
+	bind_button("fleet_command_target", KEY_C, JOY_BUTTON_X)
+	bind_button("fleet_hold", KEY_H, JOY_BUTTON_DPAD_LEFT)
+	bind_button("fleet_return", KEY_R, JOY_BUTTON_DPAD_RIGHT)
 	bind_button("interact", KEY_E, JOY_BUTTON_A)
 	bind_button("activate_utility", KEY_F, JOY_BUTTON_B)
 	bind_button("equipment_menu", KEY_Q, JOY_BUTTON_LEFT_SHOULDER)
@@ -82,7 +80,9 @@ func _ready() -> void:
 		reset_button.button_index = JOY_BUTTON_BACK
 		InputMap.action_add_event("reset_range", reset_button)
 
-	bind_button("fleet_menu", KEY_TAB, JOY_BUTTON_Y)
+	bind_button("fleet_cycle", KEY_TAB, JOY_BUTTON_Y)
+	for i in range(mini(drones.size(), DIRECT_KEYS.size())):
+		bind_key("fleet_direct_%d" % i, DIRECT_KEYS[i])
 	for drone in drones:
 		drone.connect("volley_fired", Callable(combat, "spawn_volley"))
 		drone.connect("missile_fired", Callable(combat, "spawn_missile"))
@@ -121,6 +121,14 @@ func bind_button(action: StringName, key_code: Key, button_index: JoyButton) -> 
 	button.button_index = button_index
 	InputMap.action_add_event(action, button)
 
+func bind_key(action: StringName, key_code: Key) -> void:
+	if InputMap.has_action(action):
+		return
+	InputMap.add_action(action)
+	var key := InputEventKey.new()
+	key.physical_keycode = key_code
+	InputMap.action_add_event(action, key)
+
 func current_drone() -> CharacterBody2D:
 	return drones[selected_index]
 
@@ -129,8 +137,8 @@ func snap_camera() -> void:
 	camera.reset_smoothing()
 
 func reset_test() -> void:
-	menu = Menu.NONE
 	selected_index = 0
+	command_target = 0
 	disabled_notified.clear()
 	for i in range(drones.size()):
 		drones[i].call("place_at_dock", carrier.call("berth_position", i))
@@ -139,7 +147,7 @@ func reset_test() -> void:
 	combat.call("set_fleet", drones)
 	combat.call("reset_targets", Vector2.ZERO)
 	flight_audio.call("reset_exercise")
-	notice = "E / A launch. Both deployed drones can take fire."
+	notice = "1 / 2 or E / A: launch. Wheel: switch deployed drones."
 	snap_camera()
 
 func drone_state(index: int) -> String:
@@ -151,106 +159,125 @@ func drone_state(index: int) -> String:
 		return "SERVICE %.1fs" % float(drone.get("service_remaining"))
 	return state
 
-func close_menu() -> void:
-	menu = Menu.NONE
-	current_drone().call("set_command_menu", false)
-
-func open_menu(next: Menu) -> void:
-	menu = next
-	choice = selected_index
-	current_drone().call("set_command_menu", true)
+func selectable(index: int, allow_launch: bool) -> bool:
+	var drone: CharacterBody2D = drones[index]
+	if bool(drone.get("disabled")):
+		return false
+	if str(drone.get("flight_mode")) == "DOCKED":
+		return allow_launch and bool(drone.call("can_launch"))
+	return true
 
 func select_drone(index: int) -> void:
+	if not selectable(index, true):
+		notice = DRONE_NAMES[index] + " unavailable: " + drone_state(index)
+		return
 	var drone: CharacterBody2D = drones[index]
 	var state := str(drone.get("flight_mode"))
-	if bool(drone.get("disabled")):
-		notice = DRONE_NAMES[index] + " is disabled."
-		return
-	if state == "DOCKED" and not bool(drone.call("can_launch")):
-		notice = DRONE_NAMES[index] + " is still servicing."
-		return
-	close_menu()
 	if index != selected_index:
+		var previous := selected_index
 		current_drone().call("set_pilot_selected", false)
 		selected_index = index
 		drone.call("set_pilot_selected", true)
 		combat.set("specter", drone)
+		# Default the command target to the drone just handed off. It remains
+		# independently selectable; never silently retarget a later command.
+		if bool(drones[previous].call("is_deployed")):
+			command_target = previous
+		elif not bool(drones[command_target].call("is_deployed")):
+			command_target = index
 		snap_camera()
 	if state == "DOCKED":
 		drone.call("begin_launch", carrier.call("fleet_launch_route", index))
-	elif state != "LAUNCHING":
+	elif state != "LAUNCHING" and state != "ACTIVE":
 		drone.call("resume_direct")
-	notice = "Control assigned to " + DRONE_NAMES[index]
+	notice = "Control: " + DRONE_NAMES[index]
 
-func issue_command() -> void:
+func cycle_direct(direction: int, allow_launch: bool) -> void:
+	# Wheel switches only among platforms already out of the bay. Explicit
+	# keys and controller cycle can select and launch a ready docked drone.
+	for step in range(1, drones.size()):
+		var index := posmod(selected_index + direction * step, drones.size())
+		if selectable(index, allow_launch):
+			select_drone(index)
+			return
+	notice = "No other selectable drone."
+
+func cycle_command_target(direction: int) -> void:
+	for step in range(1, drones.size() + 1):
+		var index := posmod(command_target + direction * step, drones.size())
+		if bool(drones[index].call("is_deployed")):
+			command_target = index
+			notice = "Command target: " + DRONE_NAMES[index]
+			return
+	notice = "No deployed drone to command."
+
+func issue_command(return_to_bay: bool) -> void:
 	var drone: CharacterBody2D = drones[command_target]
 	if not bool(drone.call("is_deployed")):
-		notice = DRONE_NAMES[command_target] + " is not deployed."
+		notice = DRONE_NAMES[command_target] + " not deployed. Select command target."
 		return
-	if choice == 0:
-		drone.call("hold_position")
-		notice = DRONE_NAMES[command_target] + ": station keeping."
-	else:
+	if return_to_bay:
 		drone.call("begin_return", carrier.call("fleet_return_route", drone.global_position, command_target))
 		notice = DRONE_NAMES[command_target] + ": returning."
-	close_menu()
+	else:
+		drone.call("hold_position")
+		notice = DRONE_NAMES[command_target] + ": holding."
+
+func _unhandled_input(event: InputEvent) -> void:
+	var wheel := event as InputEventMouseButton
+	if wheel == null or not wheel.pressed:
+		return
+	var direction: int = 0
+	if wheel.button_index == MOUSE_BUTTON_WHEEL_UP:
+		direction = -1
+	elif wheel.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		direction = 1
+	else:
+		return
+	if wheel.ctrl_pressed:
+		cycle_command_target(direction)
+	elif bool(current_drone().get("equipment_open")):
+		current_drone().call("scroll_equipment", direction)
+	else:
+		cycle_direct(direction, false)
+	get_viewport().set_input_as_handled()
 
 func _physics_process(_delta: float) -> void:
 	if Input.is_action_just_pressed("reset_range"):
 		reset_test()
 		return
-	if Input.is_action_just_pressed("fleet_menu"):
-		if menu == Menu.FLEET:
-			close_menu()
-		else:
-			open_menu(Menu.FLEET)
+	for i in range(mini(drones.size(), DIRECT_KEYS.size())):
+		if Input.is_action_just_pressed("fleet_direct_%d" % i):
+			select_drone(i)
+			return
+	if Input.is_action_just_pressed("fleet_cycle"):
+		cycle_direct(1, true)
 		return
-	if Input.is_action_just_pressed("autonomous_menu"):
-		if menu == Menu.COMMAND_TARGET or menu == Menu.COMMAND_ACTION:
-			close_menu()
-		else:
-			open_menu(Menu.COMMAND_TARGET)
+	if Input.is_action_just_pressed("fleet_command_target"):
+		cycle_command_target(1)
 		return
-	if menu == Menu.NONE:
-		if Input.is_action_just_pressed("interact") and bool(current_drone().call("can_launch")):
-			select_drone(selected_index)
+	if Input.is_action_just_pressed("fleet_return"):
+		issue_command(true)
 		return
-	# While a fleet menu is open, direct flight remains available but
-	# weapon/utility triggers are inhibited.
-	if not bool(current_drone().get("command_menu_open")):
-		current_drone().call("set_command_menu", true)
-	var count := COMMANDS.size() if menu == Menu.COMMAND_ACTION else drones.size()
-	if Input.is_action_just_pressed("equipment_previous"):
-		choice = posmod(choice - 1, count)
-	if Input.is_action_just_pressed("equipment_next"):
-		choice = posmod(choice + 1, count)
+	if Input.is_action_just_pressed("fleet_hold"):
+		issue_command(false)
+		return
 	if Input.is_action_just_pressed("interact"):
-		match menu:
-			Menu.FLEET:
-				select_drone(choice)
-			Menu.COMMAND_TARGET:
-				command_target = choice
-				menu = Menu.COMMAND_ACTION
-				choice = 1
-			Menu.COMMAND_ACTION:
-				issue_command()
+		var state := str(current_drone().get("flight_mode"))
+		if state != "ACTIVE" and state != "LAUNCHING":
+			select_drone(selected_index)
 
-func menu_text() -> String:
-	var lines := PackedStringArray()
-	if menu == Menu.FLEET or menu == Menu.COMMAND_TARGET:
-		lines.append("DIRECT CONTROL" if menu == Menu.FLEET else "AUTONOMOUS COMMAND TARGET")
-		lines.append("")
-		for i in range(drones.size()):
-			var prefix := ">> " if i == choice else "    "
-			lines.append(prefix + DRONE_NAMES[i] + "  |  " + drone_state(i))
-	else:
-		lines.append("COMMAND: " + DRONE_NAMES[command_target])
-		lines.append("")
-		for i in range(COMMANDS.size()):
-			lines.append((">> " if choice == i else "    ") + COMMANDS[i])
-	lines.append("")
-	lines.append("UP / DOWN or D-PAD: select")
-	lines.append("E / A: confirm   TAB / Y or C / X: close")
+func fleet_text() -> String:
+	var lines := PackedStringArray(["FLEET   [P] PILOT   [C] COMMAND"])
+	for i in range(drones.size()):
+		var platform: CharacterBody2D = drones[i]
+		var pilot := "[P]" if i == selected_index else "[ ]"
+		var command := "[C]" if i == command_target else "[ ]"
+		lines.append("%s %s %d %s | %s | S %.0f%% H %.0f%%" % [pilot, command, i + 1, DRONE_NAMES[i], drone_state(i), float(platform.call("shield_percent")), float(platform.call("hull_percent"))])
+	lines.append("1 / 2 or Tab / Y: select or launch   E / A: resume")
+	lines.append("Wheel: deployed   Ctrl+wheel or C / X: command target")
+	lines.append("H / D-pad Left: hold   R / D-pad Right: return")
+	lines.append("Q / LB: equipment   F / B: utility   T / Back: reset")
 	return "\n".join(lines)
 
 func _process(delta: float) -> void:
@@ -273,32 +300,19 @@ func _process(delta: float) -> void:
 	if bool(drone.call("is_deployed")):
 		lock_id = int(combat.call("lock_target_id", drone.global_position, heading))
 	radar.call("update_picture", drone.global_position, heading, MARKERS, tracks, lock_id)
-	var lines := PackedStringArray(["FLEET COMBAT TEST  |  " + DRONE_NAMES[selected_index]])
-	lines.append("%s | SPEED %.0f u/s" % [drone_state(selected_index), drone.velocity.length()])
+	var lines := PackedStringArray(["%s | %s | %.0f u/s" % [DRONE_NAMES[selected_index], drone_state(selected_index), drone.velocity.length()]])
 	lines.append("SHIELD %.0f%% / HULL %.0f%% / BOOST %.0f%%" % [float(drone.call("shield_percent")), float(drone.call("hull_percent")), float(drone.get("boost_reserve")) * 100.0])
 	lines.append("A: " + str(drone.call("slot_status", 0)))
 	lines.append("B: " + str(drone.call("slot_status", 1)))
 	lines.append("U: " + str(drone.call("slot_status", 2)))
 	lines.append("MISSILE LOCK" if lock_id >= 0 else "NO MISSILE LOCK")
-	lines.append("")
-	for i in range(drones.size()):
-		var prefix := "> " if i == selected_index else "   "
-		var platform: CharacterBody2D = drones[i]
-		lines.append(prefix + DRONE_NAMES[i] + " | " + drone_state(i) + " | S %.0f%% H %.0f%%" % [float(platform.call("shield_percent")), float(platform.call("hull_percent"))])
 	lines.append("HOSTILES %d | TARGETS %d / 4 | CONTACTS %d / 3" % [int(combat.call("remaining_hostiles")), int(combat.call("remaining_targets")), int(combat.call("scanned_contacts"))])
-	lines.append("R: RESOLUTE / F: FRIENDLY / X: DISABLED")
 	lines.append(notice)
-	lines.append("")
-	lines.append("TAB / Y: FLEET    C / X: AUTO COMMAND")
-	lines.append("E / A: CONFIRM OR LAUNCH    T / BACK: RESET")
-	lines.append("WASD / MOUSE / SHIFT / LMB / RMB / F / Q")
 	status.text = "\n".join(lines)
-	menu_panel.visible = menu != Menu.NONE
-	if menu_panel.visible:
-		menu_label.text = menu_text()
-	equipment_panel.visible = menu == Menu.NONE and bool(drone.get("equipment_open"))
+	fleet_label.text = fleet_text()
+	equipment_panel.visible = bool(drone.get("equipment_open"))
 	if equipment_panel.visible:
-		equipment_label.text = str(drone.call("equipment_menu_text"))
+		equipment_label.text = str(drone.call("equipment_menu_text")).replace("UP / DOWN or D-PAD: select", "Wheel / UP / DOWN / D-PAD: select")
 
 func _draw() -> void:
 	for i in range(star_positions.size()):
