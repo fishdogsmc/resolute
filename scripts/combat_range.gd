@@ -10,6 +10,15 @@ const MISSILE_TURN: float = 5.0
 const MISSILE_RANGE: float = 1000.0
 const SCAN_RADIUS: float = 650.0
 const SCAN_DURATION: float = 0.85
+const HOSTILE_SPEED: float = 185.0
+const HOSTILE_ACCELERATION: float = 420.0
+const HOSTILE_ENGAGE_RANGE: float = 650.0
+const HOSTILE_TRACK_RANGE: float = 1150.0
+const HOSTILE_BOLT_SPEED: float = 575.0
+const HOSTILE_BOLT_DAMAGE: float = 14.0
+const PLAYER_RADIUS: float = 25.0
+
+@onready var specter: CharacterBody2D = $"../Specter"
 var targets: Array[Dictionary] = []
 var bolts: Array[Dictionary] = []
 var sparks: Array[Dictionary] = []
@@ -18,10 +27,12 @@ var missiles: Array[Dictionary] = []
 var contacts: Array[Dictionary] = []
 var scan_waves: Array[Dictionary] = []
 var target_serial: int = 0
+var hostile_bolts: Array[Dictionary] = []
 
 func reset_targets(center: Vector2) -> void:
 	targets.clear()
 	bolts.clear()
+	hostile_bolts.clear()
 	sparks.clear()
 	rings.clear()
 	missiles.clear()
@@ -47,11 +58,78 @@ func add_target(center: Vector2, radius: float, phase: float, orbit_rate: float)
 		"phase": phase,
 		"orbit_rate": orbit_rate,
 		"hp": TARGET_HP,
-		"flash": 0.0
+		"flash": 0.0,
+		"hostile": radius > 0.0,
+		"velocity": Vector2.ZERO,
+		"heading": Vector2.RIGHT,
+		"shot_timer": 2.0 + float(target_serial - 3) * 0.7,
+		"strafe_sign": 1.0 if orbit_rate > 0.0 else -1.0
 	})
 
 func remaining_targets() -> int:
 	return targets.size()
+
+func remaining_hostiles() -> int:
+	var count: int = 0
+	for target in targets:
+		if bool(target["hostile"]):
+			count += 1
+	return count
+
+func update_hostile(target: Dictionary, delta: float) -> void:
+	var position_now: Vector2 = target["position"]
+	var velocity: Vector2 = target["velocity"]
+	var offset := specter.global_position - position_now
+	var distance := offset.length()
+	var player_active := not bool(specter.get("disabled"))
+	var desired_velocity := Vector2.ZERO
+	var timer := maxf(0.0, float(target["shot_timer"]) - delta)
+	if player_active and distance > 1.0 and distance <= HOSTILE_TRACK_RANGE:
+		var heading := offset.normalized()
+		target["heading"] = heading
+		if distance > 340.0:
+			desired_velocity = heading * HOSTILE_SPEED
+		else:
+			var strafe := heading.orthogonal() * float(target["strafe_sign"])
+			desired_velocity = strafe * HOSTILE_SPEED * 0.8
+			if distance < 205.0:
+				desired_velocity -= heading * HOSTILE_SPEED * 0.8
+			desired_velocity = desired_velocity.limit_length(HOSTILE_SPEED)
+		if distance <= HOSTILE_ENGAGE_RANGE and timer <= 0.0:
+			hostile_bolts.append({
+				"position": position_now + heading * 27.0,
+				"velocity": heading * HOSTILE_BOLT_SPEED,
+				"life": 2.2
+			})
+			timer = randf_range(1.15, 1.65)
+	velocity = velocity.move_toward(desired_velocity, HOSTILE_ACCELERATION * delta)
+	target["velocity"] = velocity
+	target["position"] = position_now + velocity * delta
+	target["shot_timer"] = timer
+
+func update_hostile_bolts(delta: float) -> void:
+	for i in range(hostile_bolts.size() - 1, -1, -1):
+		var bolt: Dictionary = hostile_bolts[i]
+		var start: Vector2 = bolt["position"]
+		var velocity: Vector2 = bolt["velocity"]
+		var finish := start + velocity * delta
+		if not bool(specter.get("disabled")):
+			var player_position := specter.global_position
+			var impact := Geometry2D.get_closest_point_to_segment(player_position, start, finish)
+			if impact.distance_squared_to(player_position) <= PLAYER_RADIUS * PLAYER_RADIUS:
+				var shield_before := float(specter.get("shield"))
+				specter.call("take_damage", HOSTILE_BOLT_DAMAGE)
+				var color := Color("7dccff") if shield_before >= HOSTILE_BOLT_DAMAGE else Color("ff856b")
+				spawn_sparks(impact, 10, color, 180.0, 0.25)
+				if bool(specter.get("disabled")):
+					spawn_sparks(player_position, 30, Color("ffb36c"), 250.0, 0.75)
+					rings.append({"position": player_position, "life": 0.55, "duration": 0.55})
+				hostile_bolts.remove_at(i)
+				continue
+		bolt["position"] = finish
+		bolt["life"] = float(bolt["life"]) - delta
+		if float(bolt["life"]) <= 0.0:
+			hostile_bolts.remove_at(i)
 
 func spawn_volley(origins: PackedVector2Array, heading: Vector2, inherited_velocity: Vector2) -> void:
 	for origin in origins:
@@ -134,14 +212,13 @@ func update_scans(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	for target in targets:
-		var phase := float(target["phase"]) + float(target["orbit_rate"]) * delta
-		var center: Vector2 = target["center"]
-		target["phase"] = phase
-		target["position"] = center + Vector2.from_angle(phase) * float(target["radius"])
+		if bool(target["hostile"]):
+			update_hostile(target, delta)
 		target["flash"] = maxf(0.0, float(target["flash"]) - delta)
 
 	update_missiles(delta)
 	update_scans(delta)
+	update_hostile_bolts(delta)
 
 	for i in range(bolts.size() - 1, -1, -1):
 		var bolt: Dictionary = bolts[i]
@@ -238,18 +315,26 @@ func _draw() -> void:
 		draw_circle(point, 3.5, Color("f3e6db"))
 	for target in targets:
 		var center: Vector2 = target["position"]
+		var is_hostile := bool(target["hostile"])
+		var heading: Vector2 = target["heading"]
+		var angle := heading.angle()
 		var outline := PackedVector2Array([
-			center + Vector2(23, 0), center + Vector2(9, -18),
-			center + Vector2(-18, -14), center + Vector2(-25, 0),
-			center + Vector2(-18, 14), center + Vector2(9, 18)
+			Vector2(23, 0), Vector2(9, -18),
+			Vector2(-18, -14), Vector2(-25, 0),
+			Vector2(-18, 14), Vector2(9, 18)
 		])
+		for i in range(outline.size()):
+			outline[i] = center + outline[i].rotated(angle)
 		var hull := Color("ddd4e8") if float(target["flash"]) > 0.0 else Color("45303b")
+		var accent := Color("ff655f") if is_hostile else Color("eaa66d")
 		draw_colored_polygon(outline, hull)
 		outline.append(outline[0])
-		draw_polyline(outline, Color("eaa66d"), 1.8, true)
-		draw_circle(center + Vector2(7, 0), 5.0, Color("ff785d"))
-		draw_line(center + Vector2(-18, -9), center + Vector2(-29, -9), Color("ffb36c"), 2.5, true)
-		draw_line(center + Vector2(-18, 9), center + Vector2(-29, 9), Color("ffb36c"), 2.5, true)
+		draw_polyline(outline, accent, 1.8, true)
+		draw_circle(center + Vector2(7, 0).rotated(angle), 5.0, accent)
+		draw_line(center + Vector2(-18, -9).rotated(angle), center + Vector2(-29, -9).rotated(angle), Color("ffb36c"), 2.5, true)
+		draw_line(center + Vector2(-18, 9).rotated(angle), center + Vector2(-29, 9).rotated(angle), Color("ffb36c"), 2.5, true)
+		if is_hostile:
+			draw_string(ThemeDB.fallback_font, center + Vector2(-28, -39), "HOSTILE", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, accent)
 		var bar_origin := center + Vector2(-22, -31)
 		draw_rect(Rect2(bar_origin, Vector2(44, 3)), Color("3f2630"))
 		draw_rect(Rect2(bar_origin, Vector2(44.0 * float(target["hp"]) / TARGET_HP, 3)), Color("f5a469"))
@@ -261,6 +346,14 @@ func _draw() -> void:
 		draw_line(point - trail, point, Color(0.66, 0.25, 1.0, 0.28), 9.0, true)
 		draw_line(point - trail, point, Color("c080ff"), 3.5, true)
 		draw_line(point - trail * 0.6, point, Color("f7dcff"), 1.5, true)
+
+	for bolt in hostile_bolts:
+		var point: Vector2 = bolt["position"]
+		var velocity: Vector2 = bolt["velocity"]
+		var trail := velocity.normalized() * 20.0
+		draw_line(point - trail, point, Color(1.0, 0.28, 0.12, 0.30), 10.0, true)
+		draw_line(point - trail, point, Color("ff775b"), 4.0, true)
+		draw_circle(point, 2.5, Color("fff0b8"))
 
 	for spark in sparks:
 		var position_now: Vector2 = spark["position"]

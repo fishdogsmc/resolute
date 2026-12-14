@@ -1,5 +1,5 @@
 extends CharacterBody2D
-## Flight Test 001: independent flight and heat-limited primary weapon.
+## Flight Test 001: independent flight, equipment, propulsion and defensive systems.
 
 signal volley_fired(origins: PackedVector2Array, heading: Vector2, inherited_velocity: Vector2)
 signal missile_fired(origin: Vector2, heading: Vector2)
@@ -21,6 +21,12 @@ const EQUIPMENT_NAMES: Array[String] = ["Twin energy cannons", "Guided missiles"
 @export var missile_capacity: int = 6
 @export var missile_interval: float = 0.6
 @export var scan_interval: float = 4.0
+@export var shield_capacity: float = 100.0
+@export var hull_capacity: float = 100.0
+@export var shield_recharge_delay: float = 3.0
+@export var shield_recharge_rate: float = 24.0
+@export var boost_drain_rate: float = 0.30
+@export var boost_recharge_rate: float = 0.24
 
 var boosting: bool = false
 var controller_aim: bool = false
@@ -39,9 +45,18 @@ var triggers_armed: bool = true
 var missiles_remaining: int = 0
 var missile_cooldown: float = 0.0
 var scan_cooldown: float = 0.0
+var shield: float = 100.0
+var hull: float = 100.0
+var shield_delay_remaining: float = 0.0
+var hit_flash: float = 0.0
+var shield_hit: bool = false
+var disabled: bool = false
+var boost_reserve: float = 1.0
+var boost_lockout: bool = false
 
 func _ready() -> void:
 	reset_equipment()
+	reset_flight_state()
 
 func reset_equipment() -> void:
 	missiles_remaining = missile_capacity
@@ -52,11 +67,70 @@ func reset_equipment() -> void:
 	fire_cooldown = 0.0
 	muzzle_flash = 0.0
 
+func reset_flight_state() -> void:
+	shield = shield_capacity
+	hull = hull_capacity
+	shield_delay_remaining = 0.0
+	hit_flash = 0.0
+	shield_hit = false
+	disabled = false
+	boost_reserve = 1.0
+	boost_lockout = false
+	boosting = false
+	velocity = Vector2.ZERO
+	equipment_open = false
+	triggers_armed = false
+
+func take_damage(amount: float) -> void:
+	if disabled or amount <= 0.0:
+		return
+	var absorbed := minf(shield, amount)
+	shield -= absorbed
+	hull = maxf(0.0, hull - (amount - absorbed))
+	shield_delay_remaining = shield_recharge_delay
+	hit_flash = 0.22
+	shield_hit = absorbed >= amount
+	if hull <= 0.0:
+		disabled = true
+		boosting = false
+		velocity = Vector2.ZERO
+		equipment_open = false
+
+func update_defenses(delta: float) -> void:
+	hit_flash = maxf(0.0, hit_flash - delta)
+	if disabled:
+		return
+	shield_delay_remaining = maxf(0.0, shield_delay_remaining - delta)
+	if shield_delay_remaining <= 0.0:
+		shield = minf(shield_capacity, shield + shield_recharge_rate * delta)
+
+func update_boost(delta: float, requested: bool) -> void:
+	if not requested and boost_reserve >= 0.15:
+		boost_lockout = false
+	boosting = requested and not boost_lockout and boost_reserve > 0.0
+	if boosting:
+		boost_reserve = maxf(0.0, boost_reserve - boost_drain_rate * delta)
+		if boost_reserve <= 0.0:
+			boost_lockout = true
+	else:
+		boost_reserve = minf(1.0, boost_reserve + boost_recharge_rate * delta)
+
+func shield_percent() -> float:
+	return 100.0 * shield / maxf(shield_capacity, 0.001)
+
+func hull_percent() -> float:
+	return 100.0 * hull / maxf(hull_capacity, 0.001)
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		controller_aim = false
 
 func _physics_process(delta: float) -> void:
+	update_defenses(delta)
+	if disabled:
+		muzzle_flash = 0.0
+		queue_redraw()
+		return
 	var movement := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var stick_aim := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
 	if stick_aim.length() > 0.25:
@@ -67,7 +141,7 @@ func _physics_process(delta: float) -> void:
 		if mouse_offset.length_squared() > 16.0:
 			aim_direction = mouse_offset.normalized()
 
-	boosting = Input.is_action_pressed("boost") and movement.length_squared() > 0.0
+	update_boost(delta, Input.is_action_pressed("boost") and movement.length_squared() > 0.0)
 	var max_speed := boost_speed if boosting else cruise_speed
 	var desired_velocity := movement * max_speed
 	var rate := acceleration if movement.length_squared() > 0.0 else braking
@@ -206,12 +280,21 @@ func _draw() -> void:
 		Vector2(-22, -7), Vector2(-29, 0), Vector2(-22, 7),
 		Vector2(-25, 18), Vector2(-4, 23)
 	])
-	draw_colored_polygon(outline, Color("282d3c"))
+	var hull_color := Color("17191e") if disabled else (Color("ff8a75") if hit_flash > 0.0 and not shield_hit else Color("282d3c"))
+	if hit_flash > 0.0 and shield_hit:
+		var alpha := clampf(hit_flash / 0.22, 0.0, 1.0)
+		draw_circle(Vector2.ZERO, 44.0, Color(0.22, 0.62, 1.0, alpha * 0.15))
+		draw_arc(Vector2.ZERO, 44.0, 0.0, TAU, 64, Color(0.42, 0.82, 1.0, alpha), 2.5, true)
+	draw_colored_polygon(outline, hull_color)
 	outline.append(outline[0])
 	draw_polyline(outline, Color("8b95ac"), 1.8, true)
 	draw_line(Vector2(14, -7), Vector2(-18, -17), Color("c473ff"), 2.8, true)
 	draw_line(Vector2(14, 7), Vector2(-18, 17), Color("c473ff"), 2.8, true)
-	draw_circle(Vector2(21, 0), 3.5, Color("d6a5ff"))
+	draw_circle(Vector2(21, 0), 3.5, Color("d6a5ff") if not disabled else Color("75403b"))
+	if disabled:
+		draw_line(Vector2(-15, -9), Vector2(15, 9), Color("ff785d"), 2.5, true)
+		draw_line(Vector2(-15, 9), Vector2(15, -9), Color("ff785d"), 2.5, true)
+		return
 
 	var engine_length := 12.0 + velocity.length() * 0.035
 	if boosting:

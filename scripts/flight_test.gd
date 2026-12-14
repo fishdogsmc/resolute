@@ -103,14 +103,20 @@ func _process(_delta: float) -> void:
 	if Input.is_action_just_pressed("reset_range"):
 		combat.call("reset_targets", specter.global_position)
 		specter.call("reset_equipment")
-	var mode := "BOOST" if specter.get("boosting") else "CRUISE"
+		specter.call("reset_flight_state")
+	var mode := "BOOST" if specter.get("boosting") else ("BOOST LOCKOUT" if specter.get("boost_lockout") else "CRUISE")
+	var hostile_count := int(combat.call("remaining_hostiles"))
+	var threat := "%d HOSTILE" % hostile_count if hostile_count > 0 else "THREAT CLEAR"
 	var remaining := int(combat.call("remaining_targets"))
 	var exercise := "RANGE CLEAR - RESET TO REPEAT" if remaining == 0 else "%d / 4 TARGETS REMAIN" % remaining
+	if bool(specter.get("disabled")):
+		mode = "DISABLED"
+		exercise = "HULL LOST - T / BACK RESET"
 	var heading := Vector2.RIGHT.rotated(specter.global_rotation)
 	var lock_id := int(combat.call("lock_target_id", specter.global_position, heading))
 	var lock_text := "MISSILE LOCK" if lock_id >= 0 else "NO MISSILE LOCK"
 	var scanned := int(combat.call("scanned_contacts"))
-	status.text = "R-S1 SPECTER  |  FLIGHT TEST 001 - EQUIPMENT\n%s  /  SPEED %04.0f px/s\nPOS  %+.0f / %+.0f\nA: %s\nB: %s\nU: %s\n%s  |  %s  |  CONTACTS %d / 3\n\nWASD + MOUSE / SHIFT BOOST / LMB A / RMB B\nF UTILITY / Q EQUIPMENT / T RESET\nGAMEPAD: L-STICK / R-STICK / RB / RT / LT / B / LB / BACK" % [mode, specter.velocity.length(), specter.position.x, specter.position.y, str(specter.call("slot_status", 0)), str(specter.call("slot_status", 1)), str(specter.call("slot_status", 2)), lock_text, exercise, scanned]
+	status.text = "R-S1 SPECTER  |  FLIGHT TEST 001 - COMBAT\n%s  /  SPEED %04.0f px/s  |  %s\nSHIELD %03.0f%%  /  HULL %03.0f%%  /  BOOST %03.0f%%\nPOS  %+.0f / %+.0f\nA: %s\nB: %s\nU: %s\n%s  |  %s  |  CONTACTS %d / 3\n\nWASD + MOUSE / SHIFT BOOST / LMB A / RMB B\nF UTILITY / Q EQUIPMENT / T RESET\nGAMEPAD: L-STICK / R-STICK / RB / RT / LT / B / LB / BACK" % [mode, specter.velocity.length(), threat, float(specter.call("shield_percent")), float(specter.call("hull_percent")), float(specter.get("boost_reserve")) * 100.0, specter.position.x, specter.position.y, str(specter.call("slot_status", 0)), str(specter.call("slot_status", 1)), str(specter.call("slot_status", 2)), lock_text, exercise, scanned]
 	equipment_panel.visible = bool(specter.get("equipment_open"))
 	if equipment_panel.visible:
 		equipment_label.text = str(specter.call("equipment_menu_text"))
