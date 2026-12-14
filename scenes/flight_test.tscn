@@ -31,7 +31,7 @@ position_smoothing_speed = 7.0
 offset_left = 22.0
 offset_top = 20.0
 offset_right = 960.0
-offset_bottom = 240.0
+offset_bottom = 260.0
 theme_override_colors/font_color = Color(0.78, 0.67, 0.94, 1)
 theme_override_font_sizes/font_size = 15
 text = "R-S1 SPECTER | FLIGHT TEST 001"
@@ -40,9 +40,9 @@ mouse_filter = 2
 [node name="EquipmentPanel" type="PanelContainer" parent="HUD"]
 visible = false
 offset_left = 22.0
-offset_top = 260.0
-offset_right = 465.0
-offset_bottom = 445.0
+offset_top = 280.0
+offset_right = 490.0
+offset_bottom = 555.0
 mouse_filter = 2
 
 [node name="Margin" type="MarginContainer" parent="HUD/EquipmentPanel"]

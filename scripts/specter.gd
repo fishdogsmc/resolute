@@ -31,6 +31,8 @@ var fire_cooldown: float = 0.0
 var muzzle_flash: float = 0.0
 var slot_a: int = CANNONS
 var slot_b: int = MISSILES
+var slot_utility: int = SCANNER
+var equipment_message: String = ""
 var equipment_open: bool = false
 var selected_equipment: int = 0
 var triggers_armed: bool = true
@@ -80,11 +82,13 @@ func update_equipment(delta: float) -> void:
 	scan_cooldown = maxf(0.0, scan_cooldown - delta)
 	var a_held := Input.is_action_pressed("fire_primary")
 	var b_held := Input.is_action_pressed("fire_secondary")
+	var utility_held := Input.is_action_pressed("activate_utility")
 	if Input.is_action_just_pressed("equipment_menu"):
 		equipment_open = not equipment_open
 		triggers_armed = false
 		if equipment_open:
 			selected_equipment = slot_a
+			equipment_message = ""
 
 	if equipment_open:
 		if Input.is_action_just_pressed("equipment_previous"):
@@ -95,11 +99,13 @@ func update_equipment(delta: float) -> void:
 			assign_equipment(0)
 		if Input.is_action_just_pressed("fire_secondary"):
 			assign_equipment(1)
+		if Input.is_action_just_pressed("activate_utility"):
+			assign_equipment(2)
 		update_cannons(delta, false)
 		return
 
 	if not triggers_armed:
-		if not a_held and not b_held:
+		if not a_held and not b_held and not utility_held:
 			triggers_armed = true
 		update_cannons(delta, false)
 		return
@@ -110,18 +116,31 @@ func update_equipment(delta: float) -> void:
 		activate_equipment(slot_a)
 	if Input.is_action_just_pressed("fire_secondary"):
 		activate_equipment(slot_b)
+	if Input.is_action_just_pressed("activate_utility"):
+		activate_equipment(slot_utility)
 
 func assign_equipment(slot_index: int) -> void:
-	# Each tool occupies one quick slot. Selecting a tool already assigned to
-	# the other slot swaps the two; otherwise it replaces the selected slot.
+	# Utility equipment never displaces a weapon. Weapon slots may swap.
+	var is_utility := selected_equipment == SCANNER
+	if slot_index == 2:
+		if not is_utility:
+			equipment_message = "Select auxiliary equipment for U."
+			return
+		slot_utility = selected_equipment
+		equipment_message = "Utility assigned."
+		return
+	if is_utility:
+		equipment_message = "Auxiliary equipment belongs in U."
+		return
 	if slot_index == 0:
 		if selected_equipment == slot_b:
 			slot_b = slot_a
 		slot_a = selected_equipment
-	else:
+	elif slot_index == 1:
 		if selected_equipment == slot_a:
 			slot_a = slot_b
 		slot_b = selected_equipment
+	equipment_message = "Weapon assigned."
 
 func activate_equipment(equipment: int) -> void:
 	match equipment:
@@ -136,7 +155,7 @@ func activate_equipment(equipment: int) -> void:
 				scan_fired.emit(global_position)
 
 func slot_status(slot_index: int) -> String:
-	var equipment := slot_a if slot_index == 0 else slot_b
+	var equipment := slot_a if slot_index == 0 else (slot_b if slot_index == 1 else slot_utility)
 	match equipment:
 		CANNONS:
 			var state := "LOCKOUT" if cannons_overheated else "READY"
@@ -148,15 +167,19 @@ func slot_status(slot_index: int) -> String:
 	return "EMPTY"
 
 func equipment_menu_text() -> String:
-	var lines := PackedStringArray(["EQUIPMENT SELECTION", ""])
+	var lines := PackedStringArray(["EQUIPMENT SELECTION", "", "WEAPONS"])
 	for i in range(EQUIPMENT_NAMES.size()):
+		if i == SCANNER:
+			lines.append("")
+			lines.append("AUXILIARY EQUIPMENT")
 		var marker := ">> " if i == selected_equipment else "    "
-		var assigned := "  [A]" if i == slot_a else ("  [B]" if i == slot_b else "")
+		var assigned := "  [A]" if i == slot_a else ("  [B]" if i == slot_b else ("  [U]" if i == slot_utility else ""))
 		lines.append(marker + EQUIPMENT_NAMES[i] + assigned)
 	lines.append("")
 	lines.append("UP / DOWN or D-PAD: select")
-	lines.append("LMB / RT: assign A     RMB / LT: assign B")
-	lines.append("Q / LB: close")
+	lines.append("LMB / RT: assign A    RMB / LT: assign B")
+	lines.append("F / B button: assign U    Q / LB: close")
+	lines.append(equipment_message)
 	return "\n".join(lines)
 
 func update_cannons(delta: float, trigger_held: bool) -> void:

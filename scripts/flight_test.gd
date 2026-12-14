@@ -50,6 +50,7 @@ func _ready() -> void:
 		trigger.axis = JOY_AXIS_TRIGGER_LEFT
 		trigger.axis_value = 1.0
 		InputMap.action_add_event("fire_secondary", trigger)
+	bind_button("activate_utility", KEY_F, JOY_BUTTON_B)
 	bind_button("equipment_menu", KEY_Q, JOY_BUTTON_LEFT_SHOULDER)
 	bind_button("equipment_previous", KEY_UP, JOY_BUTTON_DPAD_UP)
 	bind_button("equipment_next", KEY_DOWN, JOY_BUTTON_DPAD_DOWN)
@@ -109,7 +110,7 @@ func _process(_delta: float) -> void:
 	var lock_id := int(combat.call("lock_target_id", specter.global_position, heading))
 	var lock_text := "MISSILE LOCK" if lock_id >= 0 else "NO MISSILE LOCK"
 	var scanned := int(combat.call("scanned_contacts"))
-	status.text = "R-S1 SPECTER  |  FLIGHT TEST 001 - EQUIPMENT\n%s  /  SPEED %04.0f px/s\nPOS  %+.0f / %+.0f\nA: %s\nB: %s\n%s  |  %s  |  CONTACTS %d / 3\n\nWASD + MOUSE / SHIFT BOOST / LMB A / RMB B\nQ EQUIPMENT / T RESET\nGAMEPAD: L-STICK / R-STICK / RB / RT / LT / LB / BACK" % [mode, specter.velocity.length(), specter.position.x, specter.position.y, str(specter.call("slot_status", 0)), str(specter.call("slot_status", 1)), lock_text, exercise, scanned]
+	status.text = "R-S1 SPECTER  |  FLIGHT TEST 001 - EQUIPMENT\n%s  /  SPEED %04.0f px/s\nPOS  %+.0f / %+.0f\nA: %s\nB: %s\nU: %s\n%s  |  %s  |  CONTACTS %d / 3\n\nWASD + MOUSE / SHIFT BOOST / LMB A / RMB B\nF UTILITY / Q EQUIPMENT / T RESET\nGAMEPAD: L-STICK / R-STICK / RB / RT / LT / B / LB / BACK" % [mode, specter.velocity.length(), specter.position.x, specter.position.y, str(specter.call("slot_status", 0)), str(specter.call("slot_status", 1)), str(specter.call("slot_status", 2)), lock_text, exercise, scanned]
 	equipment_panel.visible = bool(specter.get("equipment_open"))
 	if equipment_panel.visible:
 		equipment_label.text = str(specter.call("equipment_menu_text"))
