@@ -97,6 +97,8 @@ func remaining_hostiles() -> int:
 	return count
 
 func audio_threat_active() -> bool:
+	if not bool(specter.call("is_deployed")):
+		return false
 	for target in targets:
 		if bool(target["hostile"]):
 			var center: Vector2 = target["position"]
@@ -109,7 +111,7 @@ func update_hostile(target: Dictionary, delta: float) -> void:
 	var velocity: Vector2 = target["velocity"]
 	var offset := specter.global_position - position_now
 	var distance := offset.length()
-	var player_active := not bool(specter.get("disabled"))
+	var player_active := bool(specter.call("is_deployed"))
 	var desired_velocity := Vector2.ZERO
 	var timer := maxf(0.0, float(target["shot_timer"]) - delta)
 	if player_active and distance > 1.0 and distance <= HOSTILE_TRACK_RANGE:
@@ -142,7 +144,7 @@ func update_hostile_bolts(delta: float) -> void:
 		var start: Vector2 = bolt["position"]
 		var velocity: Vector2 = bolt["velocity"]
 		var finish := start + velocity * delta
-		if not bool(specter.get("disabled")):
+		if bool(specter.call("is_deployed")):
 			var player_position := specter.global_position
 			var impact := Geometry2D.get_closest_point_to_segment(player_position, start, finish)
 			if impact.distance_squared_to(player_position) <= PLAYER_RADIUS * PLAYER_RADIUS:

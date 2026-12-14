@@ -1,16 +1,21 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/flight_test.gd" id="1_range"]
 [ext_resource type="Script" path="res://scripts/specter.gd" id="2_ship"]
 [ext_resource type="Script" path="res://scripts/combat_range.gd" id="3_combat"]
 [ext_resource type="Script" path="res://scripts/tactical_radar.gd" id="4_radar"]
 [ext_resource type="Script" path="res://scripts/flight_audio.gd" id="5_audio"]
+[ext_resource type="Script" path="res://scripts/resolute_bay.gd" id="6_bay"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_ship"]
 radius = 25.0
 
 [node name="FlightTest" type="Node2D"]
 script = ExtResource("1_range")
+
+[node name="Resolute" type="Node2D" parent="."]
+position = Vector2(-1400, 0)
+script = ExtResource("6_bay")
 
 [node name="CombatRange" type="Node2D" parent="."]
 script = ExtResource("3_combat")
@@ -36,7 +41,7 @@ script = ExtResource("5_audio")
 offset_left = 22.0
 offset_top = 20.0
 offset_right = 960.0
-offset_bottom = 280.0
+offset_bottom = 300.0
 theme_override_colors/font_color = Color(0.78, 0.67, 0.94, 1)
 theme_override_font_sizes/font_size = 15
 text = "R-S1 SPECTER | FLIGHT TEST 001"
@@ -45,9 +50,9 @@ mouse_filter = 2
 [node name="EquipmentPanel" type="PanelContainer" parent="HUD"]
 visible = false
 offset_left = 22.0
-offset_top = 300.0
+offset_top = 320.0
 offset_right = 490.0
-offset_bottom = 575.0
+offset_bottom = 595.0
 mouse_filter = 2
 
 [node name="Margin" type="MarginContainer" parent="HUD/EquipmentPanel"]
@@ -75,3 +80,25 @@ offset_bottom = 290.0
 grow_horizontal = 0
 mouse_filter = 2
 script = ExtResource("4_radar")
+
+[node name="CommandPanel" type="PanelContainer" parent="HUD"]
+visible = false
+offset_left = 22.0
+offset_top = 320.0
+offset_right = 490.0
+offset_bottom = 545.0
+mouse_filter = 2
+
+[node name="Margin" type="MarginContainer" parent="HUD/CommandPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+mouse_filter = 2
+
+[node name="CommandLabel" type="Label" parent="HUD/CommandPanel/Margin"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.76, 1, 1)
+theme_override_font_sizes/font_size = 16
+mouse_filter = 2

@@ -54,6 +54,21 @@ var disabled: bool = false
 var boost_reserve: float = 1.0
 var boost_lockout: bool = false
 
+# Autonomous flight never operates weapons or mission tools.
+const ACTIVE: String = "ACTIVE"
+const HOLDING: String = "HOLDING"
+const RETURNING: String = "RETURNING"
+const DOCKING: String = "DOCKING"
+const DOCKED: String = "DOCKED"
+const LAUNCHING: String = "LAUNCHING"
+@export var return_speed: float = 320.0
+@export var docking_speed: float = 100.0
+@export var service_seconds: float = 2.5
+var flight_mode: String = ACTIVE
+var command_menu_open: bool = false
+var flight_route: PackedVector2Array = PackedVector2Array()
+var service_remaining: float = 0.0
+
 func _ready() -> void:
 	reset_equipment()
 	reset_flight_state()
@@ -81,8 +96,111 @@ func reset_flight_state() -> void:
 	equipment_open = false
 	triggers_armed = false
 
+func place_at_dock(dock_position: Vector2) -> void:
+	reset_equipment()
+	reset_flight_state()
+	flight_route.clear()
+	global_position = dock_position
+	rotation = PI * 0.5
+	aim_direction = Vector2.DOWN
+	flight_mode = DOCKED
+	service_remaining = 0.0
+	command_menu_open = false
+	queue_redraw()
+
+func is_deployed() -> bool:
+	return not disabled and flight_mode != DOCKED and flight_mode != LAUNCHING
+
+func set_command_menu(open: bool) -> void:
+	command_menu_open = open
+	equipment_open = false
+	triggers_armed = false
+
+func can_launch() -> bool:
+	return flight_mode == DOCKED and service_remaining <= 0.0 and not disabled
+
+func begin_launch(route: PackedVector2Array) -> void:
+	if not can_launch() or route.is_empty():
+		return
+	flight_mode = LAUNCHING
+	flight_route = route
+	set_command_menu(false)
+
+func begin_return(route: PackedVector2Array) -> void:
+	if not is_deployed() or route.is_empty():
+		return
+	flight_mode = RETURNING
+	flight_route = route
+	set_command_menu(false)
+
+func hold_position() -> void:
+	if not is_deployed():
+		return
+	flight_route.clear()
+	flight_mode = HOLDING
+	set_command_menu(false)
+
+func resume_direct() -> void:
+	if not is_deployed():
+		return
+	flight_route.clear()
+	flight_mode = ACTIVE
+	set_command_menu(false)
+
+func update_autonomous(delta: float) -> void:
+	update_boost(delta, false)
+	update_cannons(delta, false)
+	missile_cooldown = maxf(0.0, missile_cooldown - delta)
+	scan_cooldown = maxf(0.0, scan_cooldown - delta)
+	if flight_mode == DOCKED:
+		velocity = Vector2.ZERO
+		if service_remaining > 0.0:
+			service_remaining = maxf(0.0, service_remaining - delta)
+			if service_remaining <= 0.0:
+				reset_equipment()
+				reset_flight_state()
+		return
+	if flight_mode == HOLDING or flight_route.is_empty():
+		velocity = velocity.move_toward(Vector2.ZERO, braking * delta)
+		move_and_slide()
+		return
+
+	var destination := flight_route[0]
+	var offset := destination - global_position
+	var distance := offset.length()
+	if distance <= 3.0 and velocity.length() <= 40.0:
+		global_position = destination
+		velocity = Vector2.ZERO
+		flight_route.remove_at(0)
+		if flight_mode == RETURNING and flight_route.size() == 1:
+			flight_mode = DOCKING
+		elif flight_route.is_empty():
+			if flight_mode == DOCKING or flight_mode == RETURNING:
+				flight_mode = DOCKED
+				rotation = PI * 0.5
+				aim_direction = Vector2.DOWN
+				command_menu_open = false
+				service_remaining = maxf(service_seconds, 0.05)
+			else:
+				flight_mode = ACTIVE
+				triggers_armed = false
+		return
+
+	var speed_limit := return_speed if flight_mode == RETURNING else docking_speed
+	var stopping_speed := sqrt(2.0 * braking * distance)
+	var wanted_speed := minf(speed_limit, minf(stopping_speed, distance / maxf(delta, 0.001)))
+	var direction := offset.normalized()
+	var wanted_velocity := direction * wanted_speed
+	velocity = velocity.move_toward(wanted_velocity, acceleration * delta)
+	# Bound the final step to avoid oscillation across a waypoint.
+	if velocity.length() * delta > distance:
+		velocity = velocity.limit_length(distance / maxf(delta, 0.001))
+	aim_direction = direction if flight_mode == RETURNING else Vector2.DOWN
+	rotation = rotate_toward(rotation, aim_direction.angle(), turn_speed * delta)
+	move_and_slide()
+
 func take_damage(amount: float) -> void:
-	if disabled or amount <= 0.0:
+	if not is_deployed() or amount <= 0.0:
 		return
 	var absorbed := minf(shield, amount)
 	shield -= absorbed
@@ -95,6 +213,8 @@ func take_damage(amount: float) -> void:
 		boosting = false
 		velocity = Vector2.ZERO
 		equipment_open = false
+		command_menu_open = false
+		flight_route.clear()
 
 func update_defenses(delta: float) -> void:
 	hit_flash = maxf(0.0, hit_flash - delta)
@@ -131,6 +251,10 @@ func _physics_process(delta: float) -> void:
 		muzzle_flash = 0.0
 		queue_redraw()
 		return
+	if flight_mode != ACTIVE:
+		update_autonomous(delta)
+		queue_redraw()
+		return
 	var movement := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var stick_aim := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
 	if stick_aim.length() > 0.25:
@@ -154,6 +278,9 @@ func _physics_process(delta: float) -> void:
 func update_equipment(delta: float) -> void:
 	missile_cooldown = maxf(0.0, missile_cooldown - delta)
 	scan_cooldown = maxf(0.0, scan_cooldown - delta)
+	if command_menu_open:
+		update_cannons(delta, false)
+		return
 	var a_held := Input.is_action_pressed("fire_primary")
 	var b_held := Input.is_action_pressed("fire_secondary")
 	var utility_held := Input.is_action_pressed("activate_utility")
@@ -291,6 +418,8 @@ func _draw() -> void:
 	draw_line(Vector2(14, -7), Vector2(-18, -17), Color("c473ff"), 2.8, true)
 	draw_line(Vector2(14, 7), Vector2(-18, 17), Color("c473ff"), 2.8, true)
 	draw_circle(Vector2(21, 0), 3.5, Color("d6a5ff") if not disabled else Color("75403b"))
+	if flight_mode == DOCKED:
+		return
 	if disabled:
 		draw_line(Vector2(-15, -9), Vector2(15, 9), Color("ff785d"), 2.5, true)
 		draw_line(Vector2(-15, 9), Vector2(15, -9), Color("ff785d"), 2.5, true)

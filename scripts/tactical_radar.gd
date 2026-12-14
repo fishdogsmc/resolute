@@ -41,6 +41,10 @@ func draw_symbol(point: Vector2, kind: String, locked: bool = false) -> void:
 			]), HOSTILE)
 		"target":
 			draw_rect(Rect2(point - Vector2(3, 3), Vector2(6, 6)), TARGET, false, 1.5)
+		"home":
+			draw_rect(Rect2(point - Vector2(6, 4), Vector2(12, 8)), NAV, false, 1.8)
+			draw_line(point + Vector2(-3, 4), point + Vector2(-3, 7), NAV, 1.5, true)
+			draw_line(point + Vector2(3, 4), point + Vector2(3, 7), NAV, 1.5, true)
 		"nav":
 			draw_line(point - Vector2(4, 0), point + Vector2(4, 0), NAV, 1.5, true)
 			draw_line(point - Vector2(0, 4), point + Vector2(0, 4), NAV, 1.5, true)
@@ -89,12 +93,16 @@ func _draw() -> void:
 			draw_symbol(radar_point(marker, center, radius - 7.0), "nav")
 	for track in tracks:
 		var world_position: Vector2 = track["position"]
-		if not is_in_range(world_position):
+		var kind := str(track["kind"])
+		if not is_in_range(world_position) and kind != "home":
 			continue
 		var point := radar_point(world_position, center, radius - 7.0)
-		var kind := str(track["kind"])
+		if kind == "home":
+			point = center + (point - center).limit_length(radius - 7.0)
 		var locked := locked_id >= 0 and int(track["id"]) == locked_id
 		draw_symbol(point, kind, locked)
+		if kind == "home" and point.distance_to(center) > 15.0:
+			draw_string(ThemeDB.fallback_font, point + Vector2(-4, -8), "R", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, NAV)
 
 	# Ownship stays centered; its heading rotates but the map never does.
 	var nose := own_heading.normalized()
