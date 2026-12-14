@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/fleet_test.gd" id="1_fleet"]
 [ext_resource type="Script" path="res://scripts/fleet_drone.gd" id="2_drone"]
-[ext_resource type="Script" path="res://scripts/combat_range.gd" id="3_combat"]
+[ext_resource type="Script" path="res://scripts/fleet_combat.gd" id="3_combat"]
 [ext_resource type="Script" path="res://scripts/fleet_radar.gd" id="4_radar"]
 [ext_resource type="Script" path="res://scripts/flight_audio.gd" id="5_audio"]
 [ext_resource type="Script" path="res://scripts/fleet_bay.gd" id="6_bay"]
@@ -68,7 +68,7 @@ offset_right = 800.0
 offset_bottom = 358.0
 theme_override_colors/font_color = Color(0.78, 0.67, 0.94, 1)
 theme_override_font_sizes/font_size = 15
-text = "FLEET HANDOFF TEST"
+text = "FLEET COMBAT TEST"
 mouse_filter = 2
 
 [node name="EquipmentPanel" type="PanelContainer" parent="HUD"]

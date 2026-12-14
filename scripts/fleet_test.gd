@@ -1,6 +1,6 @@
 extends Node2D
-## Isolated fleet handoff range. The completed single-drone tutorial remains
-## a separate scene. Enemy targeting across multiple drones is not enabled.
+## Isolated fleet combat range. The completed single-drone tutorial remains
+## a separate scene. Deployed platforms retain individual flight and damage state.
 
 enum Menu { NONE, FLEET, COMMAND_TARGET, COMMAND_ACTION }
 const DRONE_NAMES: Array[String] = ["R-S1 SPECTER", "R-S2 WARDEN"]
@@ -25,6 +25,7 @@ var menu: Menu = Menu.NONE
 var choice: int = 0
 var command_target: int = 0
 var notice: String = ""
+var disabled_notified: Array[int] = []
 var star_positions: PackedVector2Array = PackedVector2Array()
 var star_sizes: PackedFloat32Array = PackedFloat32Array()
 
@@ -130,15 +131,15 @@ func snap_camera() -> void:
 func reset_test() -> void:
 	menu = Menu.NONE
 	selected_index = 0
+	disabled_notified.clear()
 	for i in range(drones.size()):
 		drones[i].call("place_at_dock", carrier.call("berth_position", i))
 		drones[i].call("set_pilot_selected", i == selected_index)
 	combat.set("specter", current_drone())
-	combat.call("clear_exercise")
-	combat.call("prepare_contacts", Vector2.ZERO)
-	combat.call("prepare_targets", Vector2.ZERO, false)
+	combat.call("set_fleet", drones)
+	combat.call("reset_targets", Vector2.ZERO)
 	flight_audio.call("reset_exercise")
-	notice = "E / A to launch Specter. TAB / Y selects a drone."
+	notice = "E / A launch. Both deployed drones can take fire."
 	snap_camera()
 
 func drone_state(index: int) -> String:
@@ -255,18 +256,24 @@ func menu_text() -> String:
 func _process(delta: float) -> void:
 	var drone := current_drone()
 	camera.global_position = drone.global_position
-	flight_audio.call("update_mix", delta, drone.global_position, false, bool(drone.get("disabled")), bool(drone.get("boosting")))
+	flight_audio.call("update_mix", delta, drone.global_position, bool(combat.call("audio_threat_active")), not bool(combat.call("has_operable_platform")), bool(drone.get("boosting")))
 	var heading := Vector2.RIGHT.rotated(drone.global_rotation)
 	var tracks: Array[Dictionary] = combat.call("radar_tracks")
 	tracks.append({"position": carrier.call("berth_position", selected_index), "kind": "home", "id": -1})
 	for i in range(drones.size()):
+		if bool(drones[i].get("disabled")) and not disabled_notified.has(i):
+			disabled_notified.append(i)
+			notice = DRONE_NAMES[i] + " disabled. Select another drone."
 		if i != selected_index:
-			tracks.append({"position": drones[i].global_position, "kind": "friendly", "id": -1})
+			var kind := "disabled_friendly" if bool(drones[i].get("disabled")) else "friendly"
+			tracks.append({"position": drones[i].global_position, "kind": kind, "id": -1})
+	if not bool(combat.call("has_operable_platform")):
+		notice = "Fleet disabled. T / Back resets the exercise."
 	var lock_id: int = -1
 	if bool(drone.call("is_deployed")):
 		lock_id = int(combat.call("lock_target_id", drone.global_position, heading))
 	radar.call("update_picture", drone.global_position, heading, MARKERS, tracks, lock_id)
-	var lines := PackedStringArray(["FLEET HANDOFF TEST  |  " + DRONE_NAMES[selected_index]])
+	var lines := PackedStringArray(["FLEET COMBAT TEST  |  " + DRONE_NAMES[selected_index]])
 	lines.append("%s | SPEED %.0f u/s" % [drone_state(selected_index), drone.velocity.length()])
 	lines.append("SHIELD %.0f%% / HULL %.0f%% / BOOST %.0f%%" % [float(drone.call("shield_percent")), float(drone.call("hull_percent")), float(drone.get("boost_reserve")) * 100.0])
 	lines.append("A: " + str(drone.call("slot_status", 0)))
@@ -276,9 +283,10 @@ func _process(delta: float) -> void:
 	lines.append("")
 	for i in range(drones.size()):
 		var prefix := "> " if i == selected_index else "   "
-		lines.append(prefix + DRONE_NAMES[i] + " | " + drone_state(i) + " | %.0f u" % drone.global_position.distance_to(drones[i].global_position))
-	lines.append("TARGETS %d / 2 | CONTACTS %d / 3" % [int(combat.call("remaining_targets")), int(combat.call("scanned_contacts"))])
-	lines.append("R: RESOLUTE / F: FRIENDLY DRONE")
+		var platform: CharacterBody2D = drones[i]
+		lines.append(prefix + DRONE_NAMES[i] + " | " + drone_state(i) + " | S %.0f%% H %.0f%%" % [float(platform.call("shield_percent")), float(platform.call("hull_percent"))])
+	lines.append("HOSTILES %d | TARGETS %d / 4 | CONTACTS %d / 3" % [int(combat.call("remaining_hostiles")), int(combat.call("remaining_targets")), int(combat.call("scanned_contacts"))])
+	lines.append("R: RESOLUTE / F: FRIENDLY / X: DISABLED")
 	lines.append(notice)
 	lines.append("")
 	lines.append("TAB / Y: FLEET    C / X: AUTO COMMAND")
