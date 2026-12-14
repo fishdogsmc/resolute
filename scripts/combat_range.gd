@@ -1,6 +1,8 @@
 extends Node2D
 ## Flight-test exercise objects, not the production enemy or collision system.
 
+signal audio_cue(cue: StringName, world_position: Vector2)
+
 const BOLT_SPEED: float = 1500.0
 const BOLT_LIFE: float = 1.5
 const TARGET_RADIUS: float = 22.0
@@ -94,6 +96,14 @@ func remaining_hostiles() -> int:
 			count += 1
 	return count
 
+func audio_threat_active() -> bool:
+	for target in targets:
+		if bool(target["hostile"]):
+			var center: Vector2 = target["position"]
+			if center.distance_to(specter.global_position) <= HOSTILE_ENGAGE_RANGE:
+				return true
+	return false
+
 func update_hostile(target: Dictionary, delta: float) -> void:
 	var position_now: Vector2 = target["position"]
 	var velocity: Vector2 = target["velocity"]
@@ -119,6 +129,7 @@ func update_hostile(target: Dictionary, delta: float) -> void:
 				"velocity": heading * HOSTILE_BOLT_SPEED,
 				"life": 2.2
 			})
+			audio_cue.emit(&"hostile_fire", position_now)
 			timer = randf_range(1.15, 1.65)
 	velocity = velocity.move_toward(desired_velocity, HOSTILE_ACCELERATION * delta)
 	target["velocity"] = velocity
@@ -139,7 +150,9 @@ func update_hostile_bolts(delta: float) -> void:
 				specter.call("take_damage", HOSTILE_BOLT_DAMAGE)
 				var color := Color("7dccff") if shield_before >= HOSTILE_BOLT_DAMAGE else Color("ff856b")
 				spawn_sparks(impact, 10, color, 180.0, 0.25)
+				audio_cue.emit(&"shield_hit" if shield_before >= HOSTILE_BOLT_DAMAGE else &"hull_hit", impact)
 				if bool(specter.get("disabled")):
+					audio_cue.emit(&"explosion", player_position)
 					spawn_sparks(player_position, 30, Color("ffb36c"), 250.0, 0.75)
 					rings.append({"position": player_position, "life": 0.55, "duration": 0.55})
 				hostile_bolts.remove_at(i)
@@ -150,6 +163,7 @@ func update_hostile_bolts(delta: float) -> void:
 			hostile_bolts.remove_at(i)
 
 func spawn_volley(origins: PackedVector2Array, heading: Vector2, inherited_velocity: Vector2) -> void:
+	audio_cue.emit(&"cannon", specter.global_position)
 	for origin in origins:
 		bolts.append({
 			"position": origin,
@@ -170,6 +184,7 @@ func lock_target_id(origin: Vector2, heading: Vector2) -> int:
 	return best_id
 
 func spawn_missile(origin: Vector2, heading: Vector2) -> void:
+	audio_cue.emit(&"missile", origin)
 	missiles.append({
 		"position": origin,
 		"velocity": heading * MISSILE_SPEED,
@@ -178,6 +193,7 @@ func spawn_missile(origin: Vector2, heading: Vector2) -> void:
 	})
 
 func spawn_scan(origin: Vector2) -> void:
+	audio_cue.emit(&"scan", origin)
 	scan_waves.append({"position": origin, "elapsed": 0.0})
 
 func scanned_contacts() -> int:
@@ -296,7 +312,10 @@ func damage_target(index: int, impact: Vector2, amount: int = 1) -> void:
 		spawn_sparks(center, 26, Color("ffad63"), 280.0, 0.65)
 		spawn_sparks(center, 12, Color("e3b6ff"), 200.0, 0.45)
 		rings.append({"position": center, "life": 0.45, "duration": 0.45})
+		audio_cue.emit(&"explosion", center)
 		targets.remove_at(index)
+	else:
+		audio_cue.emit(&"missile_hit" if amount > 1 else &"impact", impact)
 
 func spawn_sparks(origin: Vector2, count: int, color: Color, max_speed: float, duration: float) -> void:
 	for i in range(count):

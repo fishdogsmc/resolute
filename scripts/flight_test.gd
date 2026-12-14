@@ -5,6 +5,7 @@ extends Node2D
 @onready var status: Label = $HUD/Status
 @onready var combat: Node2D = $CombatRange
 @onready var radar: Control = $HUD/TacticalRadar
+@onready var flight_audio: Node2D = $FlightAudio
 @onready var equipment_panel: PanelContainer = $HUD/EquipmentPanel
 @onready var equipment_label: Label = $HUD/EquipmentPanel/Margin/EquipmentLabel
 
@@ -67,6 +68,7 @@ func _ready() -> void:
 	specter.connect("volley_fired", Callable(combat, "spawn_volley"))
 	specter.connect("missile_fired", Callable(combat, "spawn_missile"))
 	specter.connect("scan_fired", Callable(combat, "spawn_scan"))
+	combat.connect("audio_cue", Callable(flight_audio, "on_audio_cue"))
 	combat.call("reset_targets", specter.global_position)
 	RenderingServer.set_default_clear_color(Color("080b13"))
 	var rng := RandomNumberGenerator.new()
@@ -100,11 +102,13 @@ func bind_button(action: StringName, key_code: Key, button_index: JoyButton) -> 
 	button.button_index = button_index
 	InputMap.action_add_event(action, button)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("reset_range"):
 		combat.call("reset_targets", specter.global_position)
 		specter.call("reset_equipment")
 		specter.call("reset_flight_state")
+		flight_audio.call("reset_exercise")
+	flight_audio.call("update_mix", delta, specter.global_position, bool(combat.call("audio_threat_active")), bool(specter.get("disabled")), bool(specter.get("boosting")))
 	var mode := "BOOST" if specter.get("boosting") else ("BOOST LOCKOUT" if specter.get("boost_lockout") else "CRUISE")
 	var hostile_count := int(combat.call("remaining_hostiles"))
 	var threat := "%d HOSTILE" % hostile_count if hostile_count > 0 else "THREAT CLEAR"

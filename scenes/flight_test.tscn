@@ -1,9 +1,10 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/flight_test.gd" id="1_range"]
 [ext_resource type="Script" path="res://scripts/specter.gd" id="2_ship"]
 [ext_resource type="Script" path="res://scripts/combat_range.gd" id="3_combat"]
 [ext_resource type="Script" path="res://scripts/tactical_radar.gd" id="4_radar"]
+[ext_resource type="Script" path="res://scripts/flight_audio.gd" id="5_audio"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_ship"]
 radius = 25.0
@@ -25,6 +26,9 @@ shape = SubResource("CircleShape2D_ship")
 ignore_rotation = true
 position_smoothing_enabled = true
 position_smoothing_speed = 7.0
+
+[node name="FlightAudio" type="Node2D" parent="."]
+script = ExtResource("5_audio")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
