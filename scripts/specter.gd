@@ -2,6 +2,13 @@ extends CharacterBody2D
 ## Flight Test 001: independent flight and heat-limited primary weapon.
 
 signal volley_fired(origins: PackedVector2Array, heading: Vector2, inherited_velocity: Vector2)
+signal missile_fired(origin: Vector2, heading: Vector2)
+signal scan_fired(origin: Vector2)
+
+const CANNONS: int = 0
+const MISSILES: int = 1
+const SCANNER: int = 2
+const EQUIPMENT_NAMES: Array[String] = ["Twin energy cannons", "Guided missiles", "Active scanner"]
 
 @export var cruise_speed: float = 480.0
 @export var boost_speed: float = 850.0
@@ -11,6 +18,9 @@ signal volley_fired(origins: PackedVector2Array, heading: Vector2, inherited_vel
 @export var fire_interval: float = 0.14
 @export var heat_per_volley: float = 0.075
 @export var cooling_rate: float = 0.45
+@export var missile_capacity: int = 6
+@export var missile_interval: float = 0.6
+@export var scan_interval: float = 4.0
 
 var boosting: bool = false
 var controller_aim: bool = false
@@ -19,6 +29,26 @@ var cannon_heat: float = 0.0
 var cannons_overheated: bool = false
 var fire_cooldown: float = 0.0
 var muzzle_flash: float = 0.0
+var slot_a: int = CANNONS
+var slot_b: int = MISSILES
+var equipment_open: bool = false
+var selected_equipment: int = 0
+var triggers_armed: bool = true
+var missiles_remaining: int = 0
+var missile_cooldown: float = 0.0
+var scan_cooldown: float = 0.0
+
+func _ready() -> void:
+	reset_equipment()
+
+func reset_equipment() -> void:
+	missiles_remaining = missile_capacity
+	missile_cooldown = 0.0
+	scan_cooldown = 0.0
+	cannon_heat = 0.0
+	cannons_overheated = false
+	fire_cooldown = 0.0
+	muzzle_flash = 0.0
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
@@ -42,13 +72,96 @@ func _physics_process(delta: float) -> void:
 	velocity = velocity.move_toward(desired_velocity, rate * delta)
 	rotation = rotate_toward(rotation, aim_direction.angle(), turn_speed * delta)
 	move_and_slide()
-	update_cannons(delta)
+	update_equipment(delta)
 	queue_redraw()
 
-func update_cannons(delta: float) -> void:
+func update_equipment(delta: float) -> void:
+	missile_cooldown = maxf(0.0, missile_cooldown - delta)
+	scan_cooldown = maxf(0.0, scan_cooldown - delta)
+	var a_held := Input.is_action_pressed("fire_primary")
+	var b_held := Input.is_action_pressed("fire_secondary")
+	if Input.is_action_just_pressed("equipment_menu"):
+		equipment_open = not equipment_open
+		triggers_armed = false
+		if equipment_open:
+			selected_equipment = slot_a
+
+	if equipment_open:
+		if Input.is_action_just_pressed("equipment_previous"):
+			selected_equipment = posmod(selected_equipment - 1, EQUIPMENT_NAMES.size())
+		if Input.is_action_just_pressed("equipment_next"):
+			selected_equipment = posmod(selected_equipment + 1, EQUIPMENT_NAMES.size())
+		if Input.is_action_just_pressed("fire_primary"):
+			assign_equipment(0)
+		if Input.is_action_just_pressed("fire_secondary"):
+			assign_equipment(1)
+		update_cannons(delta, false)
+		return
+
+	if not triggers_armed:
+		if not a_held and not b_held:
+			triggers_armed = true
+		update_cannons(delta, false)
+		return
+
+	var cannon_requested := (a_held and slot_a == CANNONS) or (b_held and slot_b == CANNONS)
+	update_cannons(delta, cannon_requested)
+	if Input.is_action_just_pressed("fire_primary"):
+		activate_equipment(slot_a)
+	if Input.is_action_just_pressed("fire_secondary"):
+		activate_equipment(slot_b)
+
+func assign_equipment(slot_index: int) -> void:
+	# Each tool occupies one quick slot. Selecting a tool already assigned to
+	# the other slot swaps the two; otherwise it replaces the selected slot.
+	if slot_index == 0:
+		if selected_equipment == slot_b:
+			slot_b = slot_a
+		slot_a = selected_equipment
+	else:
+		if selected_equipment == slot_a:
+			slot_a = slot_b
+		slot_b = selected_equipment
+
+func activate_equipment(equipment: int) -> void:
+	match equipment:
+		MISSILES:
+			if missiles_remaining > 0 and missile_cooldown <= 0.0:
+				missiles_remaining -= 1
+				missile_cooldown = missile_interval
+				missile_fired.emit(to_global(Vector2(36, 0)), Vector2.RIGHT.rotated(global_rotation))
+		SCANNER:
+			if scan_cooldown <= 0.0:
+				scan_cooldown = scan_interval
+				scan_fired.emit(global_position)
+
+func slot_status(slot_index: int) -> String:
+	var equipment := slot_a if slot_index == 0 else slot_b
+	match equipment:
+		CANNONS:
+			var state := "LOCKOUT" if cannons_overheated else "READY"
+			return "%s  |  HEAT %02.0f%%  %s" % [EQUIPMENT_NAMES[equipment], cannon_heat * 100.0, state]
+		MISSILES:
+			return "%s  |  %d / %d" % [EQUIPMENT_NAMES[equipment], missiles_remaining, missile_capacity]
+		SCANNER:
+			return "%s  |  %s" % [EQUIPMENT_NAMES[equipment], "READY" if scan_cooldown <= 0.0 else "%.1fs" % scan_cooldown]
+	return "EMPTY"
+
+func equipment_menu_text() -> String:
+	var lines := PackedStringArray(["EQUIPMENT SELECTION", ""])
+	for i in range(EQUIPMENT_NAMES.size()):
+		var marker := ">> " if i == selected_equipment else "    "
+		var assigned := "  [A]" if i == slot_a else ("  [B]" if i == slot_b else "")
+		lines.append(marker + EQUIPMENT_NAMES[i] + assigned)
+	lines.append("")
+	lines.append("UP / DOWN or D-PAD: select")
+	lines.append("LMB / RT: assign A     RMB / LT: assign B")
+	lines.append("Q / LB: close")
+	return "\n".join(lines)
+
+func update_cannons(delta: float, trigger_held: bool) -> void:
 	fire_cooldown = maxf(0.0, fire_cooldown - delta)
 	muzzle_flash = maxf(0.0, muzzle_flash - delta)
-	var trigger_held := Input.is_action_pressed("fire_primary")
 	if not trigger_held or cannons_overheated:
 		cannon_heat = maxf(0.0, cannon_heat - cooling_rate * delta)
 	if cannons_overheated and cannon_heat <= 0.30:

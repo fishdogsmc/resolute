@@ -30,9 +30,31 @@ position_smoothing_speed = 7.0
 [node name="Status" type="Label" parent="HUD"]
 offset_left = 22.0
 offset_top = 20.0
-offset_right = 650.0
-offset_bottom = 220.0
+offset_right = 960.0
+offset_bottom = 240.0
 theme_override_colors/font_color = Color(0.78, 0.67, 0.94, 1)
 theme_override_font_sizes/font_size = 15
 text = "R-S1 SPECTER | FLIGHT TEST 001"
+mouse_filter = 2
+
+[node name="EquipmentPanel" type="PanelContainer" parent="HUD"]
+visible = false
+offset_left = 22.0
+offset_top = 260.0
+offset_right = 465.0
+offset_bottom = 445.0
+mouse_filter = 2
+
+[node name="Margin" type="MarginContainer" parent="HUD/EquipmentPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+mouse_filter = 2
+
+[node name="EquipmentLabel" type="Label" parent="HUD/EquipmentPanel/Margin"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.76, 1, 1)
+theme_override_font_sizes/font_size = 16
 mouse_filter = 2
