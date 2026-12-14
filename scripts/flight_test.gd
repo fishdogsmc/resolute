@@ -3,6 +3,7 @@ extends Node2D
 
 @onready var specter: CharacterBody2D = $Specter
 @onready var status: Label = $HUD/Status
+@onready var combat: Node2D = $CombatRange
 
 var star_positions: PackedVector2Array = PackedVector2Array()
 var star_sizes: PackedFloat32Array = PackedFloat32Array()
@@ -29,6 +30,26 @@ func _ready() -> void:
 		button.button_index = JOY_BUTTON_RIGHT_SHOULDER
 		InputMap.action_add_event("boost", button)
 
+	if not InputMap.has_action("fire_primary"):
+		InputMap.add_action("fire_primary", 0.2)
+		var mouse := InputEventMouseButton.new()
+		mouse.button_index = MOUSE_BUTTON_LEFT
+		InputMap.action_add_event("fire_primary", mouse)
+		var trigger := InputEventJoypadMotion.new()
+		trigger.axis = JOY_AXIS_TRIGGER_RIGHT
+		trigger.axis_value = 1.0
+		InputMap.action_add_event("fire_primary", trigger)
+	if not InputMap.has_action("reset_range"):
+		InputMap.add_action("reset_range")
+		var reset_key := InputEventKey.new()
+		reset_key.physical_keycode = KEY_T
+		InputMap.action_add_event("reset_range", reset_key)
+		var reset_button := InputEventJoypadButton.new()
+		reset_button.button_index = JOY_BUTTON_BACK
+		InputMap.action_add_event("reset_range", reset_button)
+
+	specter.connect("volley_fired", Callable(combat, "spawn_volley"))
+	combat.call("reset_targets", specter.global_position)
 	RenderingServer.set_default_clear_color(Color("080b13"))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261214
@@ -51,8 +72,13 @@ func bind_axis(action: StringName, key_code: Key, axis: JoyAxis, direction: floa
 	InputMap.action_add_event(action, motion)
 
 func _process(_delta: float) -> void:
+	if Input.is_action_just_pressed("reset_range"):
+		combat.call("reset_targets", specter.global_position)
 	var mode := "BOOST" if specter.get("boosting") else "CRUISE"
-	status.text = "R-S1 SPECTER  |  FLIGHT TEST 001\n%s  /  SPEED %04.0f px/s\nPOS  %+.0f / %+.0f\n\nWASD + MOUSE  /  SHIFT BOOST\nGAMEPAD: L-STICK / R-STICK / RB" % [mode, specter.velocity.length(), specter.position.x, specter.position.y]
+	var weapon_status := "COOLING LOCKOUT" if specter.get("cannons_overheated") else "READY"
+	var remaining := int(combat.call("remaining_targets"))
+	var exercise := "RANGE CLEAR - RESET TO REPEAT" if remaining == 0 else "%d / 4 TARGETS REMAIN" % remaining
+	status.text = "R-S1 SPECTER  |  FLIGHT TEST 001 - LIVE FIRE\n%s  /  SPEED %04.0f px/s\nPOS  %+.0f / %+.0f\nA: TWIN ENERGY CANNONS  |  HEAT %02.0f%%  |  %s\n%s\n\nWASD + MOUSE / SHIFT BOOST / LMB FIRE / T RESET\nGAMEPAD: L-STICK / R-STICK / RB / RT / BACK RESET" % [mode, specter.velocity.length(), specter.position.x, specter.position.y, float(specter.get("cannon_heat")) * 100.0, weapon_status, exercise]
 
 func _draw() -> void:
 	for i in range(star_positions.size()):

@@ -1,15 +1,24 @@
 extends CharacterBody2D
-## Flight Test 001: movement and independent aim, before production art.
+## Flight Test 001: independent flight and heat-limited primary weapon.
+
+signal volley_fired(origins: PackedVector2Array, heading: Vector2, inherited_velocity: Vector2)
 
 @export var cruise_speed: float = 480.0
 @export var boost_speed: float = 850.0
 @export var acceleration: float = 1000.0
 @export var braking: float = 1450.0
 @export var turn_speed: float = 12.0
+@export var fire_interval: float = 0.14
+@export var heat_per_volley: float = 0.075
+@export var cooling_rate: float = 0.45
 
 var boosting: bool = false
 var controller_aim: bool = false
 var aim_direction: Vector2 = Vector2.RIGHT
+var cannon_heat: float = 0.0
+var cannons_overheated: bool = false
+var fire_cooldown: float = 0.0
+var muzzle_flash: float = 0.0
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
@@ -33,7 +42,26 @@ func _physics_process(delta: float) -> void:
 	velocity = velocity.move_toward(desired_velocity, rate * delta)
 	rotation = rotate_toward(rotation, aim_direction.angle(), turn_speed * delta)
 	move_and_slide()
+	update_cannons(delta)
 	queue_redraw()
+
+func update_cannons(delta: float) -> void:
+	fire_cooldown = maxf(0.0, fire_cooldown - delta)
+	muzzle_flash = maxf(0.0, muzzle_flash - delta)
+	var trigger_held := Input.is_action_pressed("fire_primary")
+	if not trigger_held or cannons_overheated:
+		cannon_heat = maxf(0.0, cannon_heat - cooling_rate * delta)
+	if cannons_overheated and cannon_heat <= 0.30:
+		cannons_overheated = false
+	if not trigger_held or cannons_overheated or fire_cooldown > 0.0:
+		return
+	var origins := PackedVector2Array([to_global(Vector2(17, -13)), to_global(Vector2(17, 13))])
+	volley_fired.emit(origins, Vector2.RIGHT.rotated(global_rotation), velocity)
+	fire_cooldown = fire_interval
+	muzzle_flash = 0.055
+	cannon_heat = minf(1.0, cannon_heat + heat_per_volley)
+	if cannon_heat >= 1.0:
+		cannons_overheated = true
 
 func _draw() -> void:
 	# Placeholder hull points toward +X. Colors follow the fleet concept.
@@ -57,6 +85,14 @@ func _draw() -> void:
 		draw_line(port, port + Vector2(-engine_length, 0), Color(0.16, 0.55, 1.0, 0.23), 9.0, true)
 		draw_line(port, port + Vector2(-engine_length * 0.75, 0), Color("62c8ff"), 3.5, true)
 		draw_circle(port, 3.5, Color("d6f4ff"))
+
+	# Both fixed forward cannon ports flash when a volley is fired.
+	for y in [-13.0, 13.0]:
+		var port := Vector2(17, y)
+		draw_line(port - Vector2(8, 0), port, Color("9b7ce3"), 3.0, true)
+		if muzzle_flash > 0.0:
+			draw_line(port, port + Vector2(17, 0), Color("f3ddff"), 4.0, true)
+			draw_circle(port, 5.0, Color("e8b7ff"))
 
 	# Separate aim indicator shows the requested heading during turns.
 	var local_aim := aim_direction.rotated(-rotation)
