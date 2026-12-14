@@ -1,0 +1,128 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/fleet_test.gd" id="1_fleet"]
+[ext_resource type="Script" path="res://scripts/fleet_drone.gd" id="2_drone"]
+[ext_resource type="Script" path="res://scripts/combat_range.gd" id="3_combat"]
+[ext_resource type="Script" path="res://scripts/fleet_radar.gd" id="4_radar"]
+[ext_resource type="Script" path="res://scripts/flight_audio.gd" id="5_audio"]
+[ext_resource type="Script" path="res://scripts/fleet_bay.gd" id="6_bay"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_specter"]
+radius = 25.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_warden"]
+radius = 30.0
+
+[node name="FleetTest" type="Node2D"]
+script = ExtResource("1_fleet")
+
+[node name="Resolute" type="Node2D" parent="."]
+position = Vector2(-1400, 0)
+script = ExtResource("6_bay")
+
+[node name="CombatRange" type="Node2D" parent="."]
+script = ExtResource("3_combat")
+
+[node name="Specter" type="CharacterBody2D" parent="."]
+collision_layer = 2
+collision_mask = 1
+motion_mode = 1
+script = ExtResource("2_drone")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Specter"]
+shape = SubResource("CircleShape2D_specter")
+
+[node name="Warden" type="CharacterBody2D" parent="."]
+collision_layer = 2
+collision_mask = 1
+motion_mode = 1
+script = ExtResource("2_drone")
+heavy_frame = true
+cruise_speed = 360.0
+boost_speed = 650.0
+acceleration = 650.0
+braking = 1050.0
+turn_speed = 8.0
+shield_capacity = 160.0
+hull_capacity = 180.0
+missile_capacity = 10
+return_speed = 270.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Warden"]
+shape = SubResource("CircleShape2D_warden")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+ignore_rotation = true
+position_smoothing_enabled = true
+position_smoothing_speed = 7.0
+
+[node name="FlightAudio" type="Node2D" parent="."]
+script = ExtResource("5_audio")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Status" type="Label" parent="HUD"]
+offset_left = 22.0
+offset_top = 20.0
+offset_right = 800.0
+offset_bottom = 358.0
+theme_override_colors/font_color = Color(0.78, 0.67, 0.94, 1)
+theme_override_font_sizes/font_size = 15
+text = "FLEET HANDOFF TEST"
+mouse_filter = 2
+
+[node name="EquipmentPanel" type="PanelContainer" parent="HUD"]
+visible = false
+offset_left = 22.0
+offset_top = 365.0
+offset_right = 490.0
+offset_bottom = 635.0
+mouse_filter = 2
+
+[node name="Margin" type="MarginContainer" parent="HUD/EquipmentPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+mouse_filter = 2
+
+[node name="EquipmentLabel" type="Label" parent="HUD/EquipmentPanel/Margin"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.76, 1, 1)
+theme_override_font_sizes/font_size = 16
+mouse_filter = 2
+
+[node name="TacticalRadar" type="Control" parent="HUD"]
+layout_mode = 0
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -254.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 290.0
+grow_horizontal = 0
+mouse_filter = 2
+script = ExtResource("4_radar")
+
+[node name="CommandPanel" type="PanelContainer" parent="HUD"]
+visible = false
+offset_left = 22.0
+offset_top = 365.0
+offset_right = 490.0
+offset_bottom = 620.0
+mouse_filter = 2
+
+[node name="Margin" type="MarginContainer" parent="HUD/CommandPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+mouse_filter = 2
+
+[node name="CommandLabel" type="Label" parent="HUD/CommandPanel/Margin"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.76, 1, 1)
+theme_override_font_sizes/font_size = 16
+mouse_filter = 2
