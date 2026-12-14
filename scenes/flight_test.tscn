@@ -1,8 +1,9 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/flight_test.gd" id="1_range"]
 [ext_resource type="Script" path="res://scripts/specter.gd" id="2_ship"]
 [ext_resource type="Script" path="res://scripts/combat_range.gd" id="3_combat"]
+[ext_resource type="Script" path="res://scripts/tactical_radar.gd" id="4_radar"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_ship"]
 radius = 25.0
@@ -58,3 +59,15 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.86, 0.76, 1, 1)
 theme_override_font_sizes/font_size = 16
 mouse_filter = 2
+
+[node name="TacticalRadar" type="Control" parent="HUD"]
+layout_mode = 0
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -254.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 290.0
+grow_horizontal = 0
+mouse_filter = 2
+script = ExtResource("4_radar")

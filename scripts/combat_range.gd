@@ -66,6 +66,24 @@ func add_target(center: Vector2, radius: float, phase: float, orbit_rate: float)
 		"strafe_sign": 1.0 if orbit_rate > 0.0 else -1.0
 	})
 
+# Read-only sensor tracks for HUD consumers. Unidentified contacts do not
+# expose their actual classification or label before an active scan.
+func radar_tracks() -> Array[Dictionary]:
+	var tracks: Array[Dictionary] = []
+	for target in targets:
+		tracks.append({
+			"position": target["position"],
+			"kind": "hostile" if bool(target["hostile"]) else "target",
+			"id": int(target["id"])
+		})
+	for contact in contacts:
+		tracks.append({
+			"position": contact["position"],
+			"kind": "identified" if bool(contact["revealed"]) else "unknown",
+			"id": -1
+		})
+	return tracks
+
 func remaining_targets() -> int:
 	return targets.size()
 
