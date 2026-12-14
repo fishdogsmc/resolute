@@ -147,7 +147,7 @@ func reset_test() -> void:
 	combat.call("set_fleet", drones)
 	combat.call("reset_targets", Vector2.ZERO)
 	flight_audio.call("reset_exercise")
-	notice = "1 / 2 or E / A: launch. Wheel: switch deployed drones."
+	notice = "E / A: interact (bay launch). 1 / 2: direct select."
 	snap_camera()
 
 func drone_state(index: int) -> String:
@@ -200,6 +200,12 @@ func cycle_direct(direction: int, allow_launch: bool) -> void:
 		if selectable(index, allow_launch):
 			select_drone(index)
 			return
+	# Explicit fleet cycling can resume the current platform when no other
+	# platform is selectable. Plain wheel scrolling remains switch-only.
+	var state := str(current_drone().get("flight_mode"))
+	if allow_launch and bool(current_drone().call("is_deployed")) and state != "ACTIVE":
+		select_drone(selected_index)
+		return
 	notice = "No other selectable drone."
 
 func cycle_command_target(direction: int) -> void:
@@ -263,9 +269,15 @@ func _physics_process(_delta: float) -> void:
 		issue_command(false)
 		return
 	if Input.is_action_just_pressed("interact"):
-		var state := str(current_drone().get("flight_mode"))
-		if state != "ACTIVE" and state != "LAUNCHING":
-			select_drone(selected_index)
+		interact_with_context()
+
+func interact_with_context() -> void:
+	# Context interaction is separate from fleet selection. The only
+	# interactable in this test is the ready drone's bay launch.
+	var drone := current_drone()
+	if bool(drone.call("can_launch")):
+		drone.call("begin_launch", carrier.call("fleet_launch_route", selected_index))
+		notice = "Launching " + DRONE_NAMES[selected_index]
 
 func fleet_text() -> String:
 	var lines := PackedStringArray(["FLEET   [P] PILOT   [C] COMMAND"])
@@ -274,10 +286,10 @@ func fleet_text() -> String:
 		var pilot := "[P]" if i == selected_index else "[ ]"
 		var command := "[C]" if i == command_target else "[ ]"
 		lines.append("%s %s %d %s | %s | S %.0f%% H %.0f%%" % [pilot, command, i + 1, DRONE_NAMES[i], drone_state(i), float(platform.call("shield_percent")), float(platform.call("hull_percent"))])
-	lines.append("1 / 2 or Tab / Y: select or launch   E / A: resume")
+	lines.append("1 / 2: select / launch / resume   Tab / Y: cycle")
 	lines.append("Wheel: deployed   Ctrl+wheel or C / X: command target")
 	lines.append("H / D-pad Left: hold   R / D-pad Right: return")
-	lines.append("Q / LB: equipment   F / B: utility   T / Back: reset")
+	lines.append("E/A: interact   Q/LB: equipment   F/B: utility   T/Back: reset")
 	return "\n".join(lines)
 
 func _process(delta: float) -> void:
