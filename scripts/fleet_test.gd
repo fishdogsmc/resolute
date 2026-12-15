@@ -14,6 +14,7 @@ const RANGE_EDGE: int = 5000
 
 @onready var drones: Array[CharacterBody2D] = [$Specter, $Warden]
 @onready var carrier: Node2D = $Resolute
+@onready var salvage_hulk: Node2D = $SalvageHulk
 @onready var combat: Node2D = $CombatRange
 @onready var camera: Camera2D = $Camera2D
 @onready var radar: Control = $HUD/TacticalRadar
@@ -185,7 +186,7 @@ func reset_test() -> void:
 	combat.call("set_fleet", drones)
 	combat.call("reset_targets", Vector2.ZERO)
 	flight_audio.call("reset_exercise")
-	notice = "E / A: interact (bay launch). 1 / 2: direct select."
+	notice = "E / A: contextual return / dock / launch. 1 / 2: direct select."
 	snap_camera()
 
 func drone_state(index: int) -> String:
@@ -370,13 +371,44 @@ func _physics_process(_delta: float) -> void:
 	if Input.is_action_just_pressed("interact"):
 		interact_with_context()
 
-func interact_with_context() -> void:
-	# Context interaction is separate from fleet selection. The only
-	# interactable in this test is the ready drone's bay launch.
+func pilot_interaction_prompt() -> String:
 	var drone := current_drone()
-	if bool(drone.call("can_launch")):
-		drone.call("begin_launch", carrier.call("fleet_launch_route", selected_index))
-		notice = "Launching " + drone_name(selected_index)
+	if bool(drone.get("disabled")):
+		return "PILOT DISABLED"
+	var mode := str(drone.get("flight_mode"))
+	if mode == "DOCKED":
+		if float(drone.get("service_remaining")) > 0.0:
+			return "RESOLUTE / REFIT IN PROGRESS"
+		return "E / A   LAUNCH FROM RESOLUTE"
+	if mode == "RETURNING" or mode == "DOCKING":
+		return "E / A   CANCEL RETURN"
+	if mode == "LAUNCHING":
+		return "LAUNCH IN PROGRESS"
+	if bool(drone.call("is_deployed")):
+		return "E / A   RETURN TO RESOLUTE"
+	return ""
+
+func interact_with_context() -> void:
+	# E/A acts on the piloted platform. It never requires a fleet handoff.
+	var drone := current_drone()
+	var mode := str(drone.get("flight_mode"))
+	if mode == "DOCKED":
+		if bool(drone.call("can_launch")):
+			drone.call("begin_launch", carrier.call("fleet_launch_route", selected_index))
+			notice = "LAUNCHING " + drone_name(selected_index)
+		else:
+			notice = "RESOLUTE REFIT IN PROGRESS"
+		return
+	if mode == "RETURNING" or mode == "DOCKING":
+		drone.call("resume_direct")
+		notice = drone_name(selected_index) + " RETURN CANCELLED"
+		return
+	if bool(drone.call("is_deployed")):
+		drone.call("begin_return", carrier.call("fleet_return_route", drone.global_position, selected_index))
+		notice = drone_name(selected_index) + " RETURNING TO RESOLUTE"
+		return
+	if bool(drone.get("disabled")):
+		notice = drone_name(selected_index) + " DISABLED - RECOVERY REQUIRED"
 
 func equipment_chip(drone: CharacterBody2D, slot_index: int) -> String:
 	var equipment := int(drone.get("slot_a")) if slot_index == 0 else (int(drone.get("slot_b")) if slot_index == 1 else int(drone.get("slot_utility")))
@@ -396,6 +428,7 @@ func _process(delta: float) -> void:
 	var heading := Vector2.RIGHT.rotated(drone.global_rotation)
 	var tracks: Array[Dictionary] = combat.call("radar_tracks")
 	tracks.append({"position": carrier.call("berth_position", selected_index), "kind": "home", "id": -1})
+	tracks.append({"position": salvage_hulk.global_position, "kind": "salvage", "id": -1})
 	var command_wingman_index := wingman_index()
 	for i in range(drones.size()):
 		if i == selected_index:
@@ -451,6 +484,7 @@ func _process(delta: float) -> void:
 		"pilot_a": equipment_chip(drone, 0),
 		"pilot_b": equipment_chip(drone, 1),
 		"pilot_u": equipment_chip(drone, 2),
+		"pilot_interaction": pilot_interaction_prompt(),
 		"hostiles": int(combat.call("remaining_hostiles")),
 		"targets": int(combat.call("remaining_targets")),
 		"contacts": int(combat.call("scanned_contacts")),
@@ -471,8 +505,8 @@ func _draw() -> void:
 		draw_circle(star_positions[i], star_sizes[i], Color(0.54, 0.65, 0.85, 0.5), true)
 	for i in range(MARKERS.size()):
 		var center := MARKERS[i]
-		draw_arc(center, 65.0, 0.0, TAU, 64, Color("7550a3"), 1.5, true)
-		draw_line(center - Vector2(9, 0), center + Vector2(9, 0), Color("7550a3"), 1.0, true)
-		draw_line(center - Vector2(0, 9), center + Vector2(0, 9), Color("7550a3"), 1.0, true)
-		draw_string(ThemeDB.fallback_font, center + Vector2(-38, -82), "TEST %02d" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("c5a4f1"))
+		draw_arc(center, 65.0, 0.0, TAU, 64, Color(0.20, 0.72, 0.88, 0.60), 1.5, true)
+		draw_line(center - Vector2(9, 0), center + Vector2(9, 0), Color(0.20, 0.72, 0.88, 0.72), 1.0, true)
+		draw_line(center - Vector2(0, 9), center + Vector2(0, 9), Color(0.20, 0.72, 0.88, 0.72), 1.0, true)
+		draw_string(ThemeDB.fallback_font, center + Vector2(-38, -82), "TEST %02d" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("8de7f7"))
 	draw_rect(Rect2(Vector2(-RANGE_EDGE, -RANGE_EDGE), Vector2(RANGE_EDGE * 2, RANGE_EDGE * 2)), Color("353342"), false, 3.0)

@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/fleet_test.gd" id="1_fleet"]
 [ext_resource type="Script" path="res://scripts/fleet_drone.gd" id="2_drone"]
@@ -7,6 +7,10 @@
 [ext_resource type="Script" path="res://scripts/flight_audio.gd" id="5_audio"]
 [ext_resource type="Script" path="res://scripts/fleet_bay.gd" id="6_bay"]
 [ext_resource type="Script" path="res://scripts/fleet_hud.gd" id="7_hud"]
+[ext_resource type="Texture2D" path="res://assets/specter.svg" id="8_specter"]
+[ext_resource type="Texture2D" path="res://assets/warden.svg" id="9_warden"]
+[ext_resource type="Texture2D" path="res://assets/resolute.svg" id="10_resolute"]
+[ext_resource type="Texture2D" path="res://assets/salvage_hulk.svg" id="11_salvage"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_specter"]
 radius = 25.0
@@ -15,16 +19,16 @@ radius = 25.0
 radius = 30.0
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_equipment"]
-bg_color = Color(0.012, 0.028, 0.052, 0.96)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.16, 0.63, 0.78, 0.76)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
+bg_color = Color(0.008, 0.025, 0.045, 0.38)
+border_width_left = 0
+border_width_top = 0
+border_width_right = 0
+border_width_bottom = 0
+border_color = Color(0.16, 0.63, 0.78, 0.0)
+corner_radius_top_left = 0
+corner_radius_top_right = 0
+corner_radius_bottom_right = 0
+corner_radius_bottom_left = 0
 
 [node name="FleetTest" type="Node2D"]
 script = ExtResource("1_fleet")
@@ -32,6 +36,11 @@ script = ExtResource("1_fleet")
 [node name="Resolute" type="Node2D" parent="."]
 position = Vector2(-1400, 0)
 script = ExtResource("6_bay")
+
+[node name="HullSprite" type="Sprite2D" parent="Resolute"]
+texture = ExtResource("10_resolute")
+z_index = -1
+texture_filter = 2
 
 [node name="CombatRange" type="Node2D" parent="."]
 script = ExtResource("3_combat")
@@ -44,6 +53,11 @@ script = ExtResource("2_drone")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Specter"]
 shape = SubResource("CircleShape2D_specter")
+
+[node name="HullSprite" type="Sprite2D" parent="Specter"]
+texture = ExtResource("8_specter")
+z_index = -1
+texture_filter = 2
 
 [node name="Warden" type="CharacterBody2D" parent="."]
 collision_layer = 2
@@ -64,10 +78,23 @@ return_speed = 270.0
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Warden"]
 shape = SubResource("CircleShape2D_warden")
 
+[node name="HullSprite" type="Sprite2D" parent="Warden"]
+texture = ExtResource("9_warden")
+z_index = -1
+texture_filter = 2
+
 [node name="Camera2D" type="Camera2D" parent="."]
 ignore_rotation = true
 position_smoothing_enabled = true
 position_smoothing_speed = 7.0
+
+[node name="SalvageHulk" type="Node2D" parent="."]
+position = Vector2(880, 350)
+
+[node name="Sprite2D" type="Sprite2D" parent="SalvageHulk"]
+texture = ExtResource("11_salvage")
+z_index = 0
+texture_filter = 2
 
 [node name="FlightAudio" type="Node2D" parent="."]
 script = ExtResource("5_audio")
