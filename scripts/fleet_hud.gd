@@ -22,9 +22,9 @@ func update_state(next_state: Dictionary) -> void:
 	state = next_state.duplicate()
 	queue_redraw()
 
-func draw_text_shadow(value: String, position: Vector2, font_size: int, color: Color, width: float = -1.0, alignment: int = HORIZONTAL_ALIGNMENT_LEFT) -> void:
-	draw_string(ThemeDB.fallback_font, position + Vector2(1, 1), value, alignment, width, font_size, Color(0.0, 0.008, 0.018, 0.92))
-	draw_string(ThemeDB.fallback_font, position, value, alignment, width, font_size, color)
+func draw_text_shadow(value: String, draw_origin: Vector2, font_size: int, color: Color, width: float = -1.0, alignment: int = HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	draw_string(ThemeDB.fallback_font, draw_origin + Vector2(1, 1), value, alignment, width, font_size, Color(0.0, 0.008, 0.018, 0.92))
+	draw_string(ThemeDB.fallback_font, draw_origin, value, alignment, width, font_size, color)
 
 func draw_rule(y: float, accent: Color = CYAN) -> void:
 	draw_line(Vector2(HUD_X, y), Vector2(HUD_X + HUD_WIDTH, y), Color(accent.r, accent.g, accent.b, 0.30), 1.0, true)
@@ -84,9 +84,9 @@ func compact_state(value: String) -> String:
 		"DISABLED": return "DISABLED"
 	return value
 
-func draw_equipment_item(position: Vector2, slot: String, value: String, accent: Color) -> void:
-	draw_text_shadow(slot, position, 9, accent)
-	draw_text_shadow(value, position + Vector2(13, 0), 9, ICE, 88.0)
+func draw_equipment_item(draw_origin: Vector2, slot: String, value: String, accent: Color) -> void:
+	draw_text_shadow(slot, draw_origin, 9, accent)
+	draw_text_shadow(value, draw_origin + Vector2(13, 0), 9, ICE, 88.0)
 
 func _draw() -> void:
 	if state.is_empty():

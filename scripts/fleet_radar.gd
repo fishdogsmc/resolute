@@ -18,9 +18,9 @@ func draw_symbol(point: Vector2, kind: String, locked: bool = false) -> void:
 	else:
 		super.draw_symbol(point, kind, locked)
 
-func draw_text_shadow(value: String, position: Vector2, font_size: int, color: Color) -> void:
-	draw_string(ThemeDB.fallback_font, position + Vector2(1, 1), value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.0, 0.008, 0.018, 0.92))
-	draw_string(ThemeDB.fallback_font, position, value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+func draw_text_shadow(value: String, draw_origin: Vector2, font_size: int, color: Color) -> void:
+	draw_string(ThemeDB.fallback_font, draw_origin + Vector2(1, 1), value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.0, 0.008, 0.018, 0.92))
+	draw_string(ThemeDB.fallback_font, draw_origin, value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 func draw_key(point: Vector2, kind: String, caption: String) -> void:
 	draw_symbol(point, kind)
@@ -62,14 +62,17 @@ func _draw() -> void:
 			var marker_label := "R" if kind == "home" else "O"
 			var marker_color := Color("63d9f0") if kind == "home" else Color("f0c27b")
 			draw_text_shadow(marker_label, point + Vector2(-4, -8), 9, marker_color)
+	# Construct every corner in the same heading-relative frame.
 	var nose := own_heading.normalized()
+	if nose.is_zero_approx():
+		nose = Vector2.RIGHT
 	var side := nose.orthogonal()
-	draw_colored_polygon(PackedVector2Array([
-		center + nose * 10.0,
-		center - Vector2(6, 0) + side * 5.0,
-		center - nose * 3.0,
-		center - nose * 6.0 - side * 5.0
-	]), Color("d8f8ff"))
+	var tip := center + nose * 10.0
+	var notch := center - nose * 3.0
+	var tail := center - nose * 6.0
+	# Two non-degenerate triangles avoid triangulating a concave arrow.
+	draw_colored_polygon(PackedVector2Array([tip, tail + side * 5.0, notch]), Color("d8f8ff"))
+	draw_colored_polygon(PackedVector2Array([tip, notch, tail - side * 5.0]), Color("d8f8ff"))
 	draw_text_shadow("RNG %.0f u / FIXED AXIS" % detection_range, Vector2(8, size.y - 42.0), 8, Color("86bbce"))
 	draw_key(Vector2(8, size.y - 24.0), "hostile", "HOSTILE")
 	draw_key(Vector2(78, size.y - 24.0), "target", "TARGET")
