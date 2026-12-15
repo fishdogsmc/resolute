@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/fleet_test.gd" id="1_fleet"]
 [ext_resource type="Script" path="res://scripts/fleet_drone.gd" id="2_drone"]
@@ -6,12 +6,25 @@
 [ext_resource type="Script" path="res://scripts/fleet_radar.gd" id="4_radar"]
 [ext_resource type="Script" path="res://scripts/flight_audio.gd" id="5_audio"]
 [ext_resource type="Script" path="res://scripts/fleet_bay.gd" id="6_bay"]
+[ext_resource type="Script" path="res://scripts/fleet_hud.gd" id="7_hud"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_specter"]
 radius = 25.0
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_warden"]
 radius = 30.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_equipment"]
+bg_color = Color(0.012, 0.028, 0.052, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.16, 0.63, 0.78, 0.76)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
 
 [node name="FleetTest" type="Node2D"]
 script = ExtResource("1_fleet")
@@ -61,17 +74,18 @@ script = ExtResource("5_audio")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
-[node name="Status" type="Label" parent="HUD"]
-offset_left = 22.0
-offset_top = 20.0
-offset_right = 730.0
-offset_bottom = 176.0
-theme_override_colors/font_color = Color(0.78, 0.67, 0.94, 1)
-theme_override_font_sizes/font_size = 15
-text = "FLEET COMBAT TEST"
+[node name="FleetHUD" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
+script = ExtResource("7_hud")
 
 [node name="EquipmentPanel" type="PanelContainer" parent="HUD"]
+theme_override_styles/panel = SubResource("StyleBoxFlat_equipment")
 visible = false
 offset_left = 22.0
 offset_top = 345.0
@@ -89,7 +103,7 @@ mouse_filter = 2
 
 [node name="EquipmentLabel" type="Label" parent="HUD/EquipmentPanel/Margin"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.86, 0.76, 1, 1)
+theme_override_colors/font_color = Color(0.78, 0.94, 1, 1)
 theme_override_font_sizes/font_size = 16
 mouse_filter = 2
 
@@ -105,23 +119,3 @@ grow_horizontal = 0
 mouse_filter = 2
 script = ExtResource("4_radar")
 
-[node name="FleetPanel" type="PanelContainer" parent="HUD"]
-offset_left = 22.0
-offset_top = 182.0
-offset_right = 552.0
-offset_bottom = 330.0
-mouse_filter = 2
-
-[node name="Margin" type="MarginContainer" parent="HUD/FleetPanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 12
-mouse_filter = 2
-
-[node name="FleetLabel" type="Label" parent="HUD/FleetPanel/Margin"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.82, 0.92, 1, 1)
-theme_override_font_sizes/font_size = 14
-mouse_filter = 2
