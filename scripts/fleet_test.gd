@@ -442,7 +442,6 @@ func _process(delta: float) -> void:
 		"pilot_name": drone_name(selected_index),
 		"pilot_state": drone_state(selected_index),
 		"pilot_speed": drone.velocity.length(),
-		"pilot_speed": drone.velocity.length(),
 		"pilot_screen_position": drone.get_global_transform_with_canvas().origin,
 		"pilot_shield": float(drone.call("shield_percent")) / 100.0,
 		"pilot_hull": float(drone.call("hull_percent")) / 100.0,
