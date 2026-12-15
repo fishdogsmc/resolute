@@ -42,6 +42,40 @@ func draw_chip(rect: Rect2, slot: String, value: String, accent: Color) -> void:
 	draw_string(ThemeDB.fallback_font, rect.position + Vector2(6, 14), slot, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, accent)
 	draw_string(ThemeDB.fallback_font, rect.position + Vector2(20, 14), value, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 23.0, 9, ICE)
 
+func draw_segmented_gauge(center: Vector2, radius: float, start_angle: float, span: float, value: float, color: Color) -> void:
+	draw_arc(center, radius, start_angle, start_angle + span, 48, TRACK, 2.5, true)
+	var segments := 8
+	for i in range(segments):
+		var fill := clampf(value * float(segments) - float(i), 0.0, 1.0)
+		if fill <= 0.0:
+			continue
+		var segment_start := start_angle + span * (float(i) + 0.12) / float(segments)
+		var segment_end := start_angle + span * (float(i) + 0.78) / float(segments)
+		draw_arc(center, radius, segment_start, lerpf(segment_start, segment_end, fill), 8, color, 2.8, true)
+
+func draw_pilot_instruments() -> void:
+	var center: Vector2 = state.get("pilot_screen_position", size * 0.5)
+	var shield := clampf(float(state.get("pilot_shield", 1.0)), 0.0, 1.0)
+	var hull := clampf(float(state.get("pilot_hull", 1.0)), 0.0, 1.0)
+	var heat := clampf(float(state.get("pilot_heat", 0.0)), 0.0, 1.0)
+	var boost := clampf(float(state.get("pilot_boost", 1.0)), 0.0, 1.0)
+	var heat_color := CYAN.lerp(AMBER, clampf((heat - 0.55) / 0.35, 0.0, 1.0))
+	if bool(state.get("pilot_overheated", false)):
+		heat_color = RED
+
+	# Fixed screen-space quadrants: top boost, right shield, bottom hull,
+	# left heat. The inner decorative brackets on the drone remain rotational.
+	draw_segmented_gauge(center, 64.0, deg_to_rad(230.0), deg_to_rad(80.0), boost, BLUE)
+	draw_segmented_gauge(center, 64.0, deg_to_rad(320.0), deg_to_rad(80.0), shield, CYAN)
+	draw_segmented_gauge(center, 64.0, deg_to_rad(50.0), deg_to_rad(80.0), hull, BLUE)
+	draw_segmented_gauge(center, 64.0, deg_to_rad(140.0), deg_to_rad(80.0), heat, heat_color)
+
+	# Labels are deliberately outside the arcs, upright, and short.
+	draw_string(ThemeDB.fallback_font, center + Vector2(-28, -83), "BST %03.0f" % (boost * 100.0), HORIZONTAL_ALIGNMENT_CENTER, 56.0, 8, BLUE)
+	draw_string(ThemeDB.fallback_font, center + Vector2(73, 4), "SHD %03.0f" % (shield * 100.0), HORIZONTAL_ALIGNMENT_LEFT, 54.0, 8, CYAN)
+	draw_string(ThemeDB.fallback_font, center + Vector2(-28, 99), "HULL %03.0f" % (hull * 100.0), HORIZONTAL_ALIGNMENT_CENTER, 56.0, 8, BLUE)
+	draw_string(ThemeDB.fallback_font, center + Vector2(-128, 4), "HEAT %02.0f" % (heat * 100.0), HORIZONTAL_ALIGNMENT_RIGHT, 54.0, 8, heat_color)
+
 func compact_state(value: String) -> String:
 	if value.begins_with("SERVICE"):
 		return "SERVICE"
@@ -58,6 +92,7 @@ func compact_state(value: String) -> String:
 func _draw() -> void:
 	if state.is_empty():
 		return
+	draw_pilot_instruments()
 	var roster: Array = state.get("fleet_roster", [])
 	var deployed_count := int(state.get("deployed_count", 0))
 	var row_count := roster.size()
