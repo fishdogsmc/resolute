@@ -8,6 +8,10 @@ const WINGMAN_ORDERS: Array[String] = ["RETURN TO RESOLUTE", "HOLD POSITION"]
 const MARKERS: Array[Vector2] = [Vector2.ZERO, Vector2(850, -400), Vector2(-900, 700)]
 const RANGE_EDGE: int = 5000
 
+@export_range(0.60, 1.0, 0.01) var flight_camera_zoom: float = 0.78
+@export_range(0.0, 0.5, 0.01) var camera_lookahead_seconds: float = 0.18
+@export_range(0.0, 300.0, 5.0) var camera_lookahead_limit: float = 160.0
+
 @onready var drones: Array[CharacterBody2D] = [$Specter, $Warden]
 @onready var carrier: Node2D = $Resolute
 @onready var combat: Node2D = $CombatRange
@@ -92,6 +96,7 @@ func _ready() -> void:
 		drone.connect("missile_fired", Callable(combat, "spawn_missile"))
 		drone.connect("scan_fired", Callable(combat, "spawn_scan"))
 	combat.connect("audio_cue", Callable(flight_audio, "on_audio_cue"))
+	camera.zoom = Vector2.ONE * flight_camera_zoom
 	RenderingServer.set_default_clear_color(Color("080b13"))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261214
@@ -151,11 +156,20 @@ func bind_key(action: StringName, key_code: Key) -> void:
 	key.physical_keycode = key_code
 	InputMap.action_add_event(action, key)
 
+func drone_name(index: int) -> String:
+	if index >= 0 and index < DRONE_NAMES.size():
+		return DRONE_NAMES[index]
+	return "R-S%d %s" % [index + 1, str(drones[index].name).to_upper()]
+
 func current_drone() -> CharacterBody2D:
 	return drones[selected_index]
 
+func camera_target_position(drone: CharacterBody2D) -> Vector2:
+	var look_ahead := (drone.velocity * camera_lookahead_seconds).limit_length(camera_lookahead_limit)
+	return drone.global_position + look_ahead
+
 func snap_camera() -> void:
-	camera.global_position = current_drone().global_position
+	camera.global_position = camera_target_position(current_drone())
 	camera.reset_smoothing()
 
 func reset_test() -> void:
@@ -195,7 +209,7 @@ func select_drone(index: int) -> void:
 	if command_menu_open:
 		close_command_menu()
 	if not selectable(index, true):
-		notice = DRONE_NAMES[index] + " unavailable: " + drone_state(index)
+		notice = drone_name(index) + " unavailable: " + drone_state(index)
 		return
 	var drone: CharacterBody2D = drones[index]
 	var state := str(drone.get("flight_mode"))
@@ -209,7 +223,7 @@ func select_drone(index: int) -> void:
 		drone.call("begin_launch", carrier.call("fleet_launch_route", index))
 	elif state != "LAUNCHING" and state != "ACTIVE":
 		drone.call("resume_direct")
-	notice = "Control: " + DRONE_NAMES[index]
+	notice = "Control: " + drone_name(index)
 
 func cycle_direct(direction: int, allow_launch: bool) -> void:
 	# Wheel switches only among platforms already out of the bay. Explicit
@@ -241,10 +255,10 @@ func issue_wingman_command(return_to_bay: bool) -> void:
 	var wingman: CharacterBody2D = drones[target_index]
 	if return_to_bay:
 		wingman.call("begin_return", carrier.call("fleet_return_route", wingman.global_position, target_index))
-		notice = DRONE_NAMES[target_index] + " RETURNING"
+		notice = drone_name(target_index) + " RETURNING"
 	else:
 		wingman.call("hold_position")
-		notice = DRONE_NAMES[target_index] + " HOLDING"
+		notice = drone_name(target_index) + " HOLDING"
 
 func open_command_menu() -> void:
 	var target_index := wingman_index()
@@ -280,10 +294,10 @@ func execute_command_menu() -> void:
 		return
 	if command_choice == 0:
 		wingman.call("begin_return", carrier.call("fleet_return_route", wingman.global_position, target_index))
-		notice = DRONE_NAMES[target_index] + " RETURNING"
+		notice = drone_name(target_index) + " RETURNING"
 	else:
 		wingman.call("hold_position")
-		notice = DRONE_NAMES[target_index] + " HOLDING"
+		notice = drone_name(target_index) + " HOLDING"
 	close_command_menu()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -362,7 +376,7 @@ func interact_with_context() -> void:
 	var drone := current_drone()
 	if bool(drone.call("can_launch")):
 		drone.call("begin_launch", carrier.call("fleet_launch_route", selected_index))
-		notice = "Launching " + DRONE_NAMES[selected_index]
+		notice = "Launching " + drone_name(selected_index)
 
 func equipment_chip(drone: CharacterBody2D, slot_index: int) -> String:
 	var equipment := int(drone.get("slot_a")) if slot_index == 0 else (int(drone.get("slot_b")) if slot_index == 1 else int(drone.get("slot_utility")))
@@ -377,24 +391,22 @@ func equipment_chip(drone: CharacterBody2D, slot_index: int) -> String:
 
 func _process(delta: float) -> void:
 	var drone := current_drone()
-	camera.global_position = drone.global_position
+	camera.global_position = camera_target_position(drone)
 	flight_audio.call("update_mix", delta, drone.global_position, bool(combat.call("audio_threat_active")), not bool(combat.call("has_operable_platform")), bool(drone.get("boosting")))
 	var heading := Vector2.RIGHT.rotated(drone.global_rotation)
 	var tracks: Array[Dictionary] = combat.call("radar_tracks")
 	tracks.append({"position": carrier.call("berth_position", selected_index), "kind": "home", "id": -1})
-	var wingman: CharacterBody2D = null
-	var wingman_index_for_hud: int = -1
+	var command_wingman_index := wingman_index()
 	for i in range(drones.size()):
 		if i == selected_index:
 			continue
-		wingman = drones[i]
-		wingman_index_for_hud = i
-		if bool(wingman.get("disabled")) and not disabled_notified.has(i):
+		var fleet_member: CharacterBody2D = drones[i]
+		if bool(fleet_member.get("disabled")) and not disabled_notified.has(i):
 			disabled_notified.append(i)
-			notice = DRONE_NAMES[i] + " DISABLED"
-		var kind := "disabled_friendly" if bool(wingman.get("disabled")) else "friendly"
-		tracks.append({"position": wingman.global_position, "kind": kind, "id": -1})
-		break
+			notice = drone_name(i) + " DISABLED"
+		var kind := "disabled_friendly" if bool(fleet_member.get("disabled")) else "friendly"
+		tracks.append({"position": fleet_member.global_position, "kind": kind, "id": -1})
+
 	if not bool(combat.call("has_operable_platform")):
 		notice = "FLEET DISABLED - T / BACK TO RESET"
 	var lock_id: int = -1
@@ -402,21 +414,34 @@ func _process(delta: float) -> void:
 		lock_id = int(combat.call("lock_target_id", drone.global_position, heading))
 	radar.call("update_picture", drone.global_position, heading, MARKERS, tracks, lock_id)
 
-	var wingman_name := "NONE"
-	var wingman_state := "NO WINGMAN"
-	var wingman_shield := 0.0
-	var wingman_hull := 0.0
-	var wingman_deployed := false
-	if wingman != null:
-		wingman_name = DRONE_NAMES[wingman_index_for_hud]
-		wingman_state = drone_state(wingman_index_for_hud)
-		wingman_shield = float(wingman.call("shield_percent"))
-		wingman_hull = float(wingman.call("hull_percent"))
-		wingman_deployed = bool(wingman.call("is_deployed"))
+	var roster: Array[Dictionary] = []
+	var deployed_count := 0
+	var roster_order: Array[int] = [selected_index]
+	if command_wingman_index >= 0:
+		roster_order.append(command_wingman_index)
+	for i in range(drones.size()):
+		if not roster_order.has(i):
+			roster_order.append(i)
+	for i in roster_order:
+		var fleet_member: CharacterBody2D = drones[i]
+		var disabled := bool(fleet_member.get("disabled"))
+		var flight_mode := str(fleet_member.get("flight_mode"))
+		var in_field := not disabled and flight_mode != "DOCKED"
+		if in_field:
+			deployed_count += 1
+		var role := "P" if i == selected_index else ("X" if disabled else ("W" if i == command_wingman_index else ("AI" if in_field else "ST")))
+		roster.append({
+			"name": drone_name(i),
+			"role": role,
+			"state": drone_state(i),
+			"shield": float(fleet_member.call("shield_percent")),
+			"hull": float(fleet_member.call("hull_percent"))
+		})
 
 	var hud_state := {
-		"pilot_name": DRONE_NAMES[selected_index],
+		"pilot_name": drone_name(selected_index),
 		"pilot_state": drone_state(selected_index),
+		"pilot_speed": drone.velocity.length(),
 		"pilot_speed": drone.velocity.length(),
 		"pilot_a": equipment_chip(drone, 0),
 		"pilot_b": equipment_chip(drone, 1),
@@ -424,13 +449,10 @@ func _process(delta: float) -> void:
 		"hostiles": int(combat.call("remaining_hostiles")),
 		"targets": int(combat.call("remaining_targets")),
 		"contacts": int(combat.call("scanned_contacts")),
-		"wingman_name": wingman_name,
-		"wingman_state": wingman_state,
-		"wingman_shield": wingman_shield,
-		"wingman_hull": wingman_hull,
-		"wingman_deployed": wingman_deployed,
+		"fleet_roster": roster,
+		"deployed_count": deployed_count,
 		"command_open": command_menu_open,
-		"command_target_name": DRONE_NAMES[command_menu_target] if command_menu_target >= 0 else "",
+		"command_target_name": drone_name(command_menu_target) if command_menu_target >= 0 else "",
 		"command_choice": command_choice,
 		"notice": notice
 	}

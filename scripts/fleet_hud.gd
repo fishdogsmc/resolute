@@ -1,5 +1,5 @@
 extends Control
-## Compact fleet HUD. Central view remains reserved for the work area.
+## Compact, scalable fleet roster. Keep the center of the viewport for the work.
 
 const PANEL: Color = Color(0.012, 0.028, 0.052, 0.91)
 const PANEL_EDGE: Color = Color(0.16, 0.63, 0.78, 0.76)
@@ -8,9 +8,15 @@ const ICE: Color = Color("c8f5ff")
 const BLUE: Color = Color("438cff")
 const VIOLET: Color = Color("a66bff")
 const AMBER: Color = Color("ffb45c")
+const RED: Color = Color("ff625f")
 const MUTED: Color = Color("82a7b8")
 const TRACK: Color = Color(0.12, 0.23, 0.31, 0.95)
 const ORDERS: Array[String] = ["RETURN TO RESOLUTE", "HOLD POSITION"]
+const PANEL_X: float = 18.0
+const PANEL_Y: float = 18.0
+const PANEL_WIDTH: float = 320.0
+const ROW_START: float = 48.0
+const ROW_HEIGHT: float = 24.0
 
 var state: Dictionary = {}
 
@@ -33,48 +39,78 @@ func draw_bar(rect: Rect2, value: float, color: Color) -> void:
 func draw_chip(rect: Rect2, slot: String, value: String, accent: Color) -> void:
 	draw_rect(rect, Color(0.025, 0.075, 0.11, 0.94))
 	draw_rect(rect, Color(0.16, 0.48, 0.60, 0.62), false, 1.0)
-	draw_string(ThemeDB.fallback_font, rect.position + Vector2(7, 15), slot, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, accent)
-	draw_string(ThemeDB.fallback_font, rect.position + Vector2(23, 15), value, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ICE)
+	draw_string(ThemeDB.fallback_font, rect.position + Vector2(6, 14), slot, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, accent)
+	draw_string(ThemeDB.fallback_font, rect.position + Vector2(20, 14), value, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 23.0, 9, ICE)
+
+func compact_state(value: String) -> String:
+	if value.begins_with("SERVICE"):
+		return "SERVICE"
+	match value:
+		"ACTIVE": return "ACTIVE"
+		"DOCKED": return "DOCKED"
+		"HOLDING": return "HOLD"
+		"RETURNING": return "RETURN"
+		"DOCKING": return "DOCK"
+		"LAUNCHING": return "LAUNCH"
+		"DISABLED": return "DISABLED"
+	return value
 
 func _draw() -> void:
 	if state.is_empty():
 		return
-	var pilot := Rect2(18, 18, 360, 128)
-	draw_panel(pilot, VIOLET)
-	draw_string(ThemeDB.fallback_font, Vector2(32, 39), "PILOT", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, MUTED)
-	draw_string(ThemeDB.fallback_font, Vector2(32, 61), str(state.get("pilot_name", "UNKNOWN")), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, ICE)
-	draw_string(ThemeDB.fallback_font, Vector2(32, 80), "%s   /   %.0f u/s" % [str(state.get("pilot_state", "UNKNOWN")), float(state.get("pilot_speed", 0.0))], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, CYAN)
-	draw_string(ThemeDB.fallback_font, Vector2(32, 99), "%d THREATS   /   %d OBJECTS   /   %d CONTACTS" % [int(state.get("hostiles", 0)), int(state.get("targets", 0)), int(state.get("contacts", 0))], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, MUTED)
-	draw_chip(Rect2(32, 107, 104, 24), "A", str(state.get("pilot_a", "")), CYAN)
-	draw_chip(Rect2(144, 107, 104, 24), "B", str(state.get("pilot_b", "")), BLUE)
-	draw_chip(Rect2(256, 107, 104, 24), "U", str(state.get("pilot_u", "")), VIOLET)
-
-	var wingman := Rect2(18, 156, 360, 112)
-	draw_panel(wingman, CYAN)
-	draw_string(ThemeDB.fallback_font, Vector2(32, 177), "WINGMAN", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, MUTED)
-	draw_string(ThemeDB.fallback_font, Vector2(32, 198), str(state.get("wingman_name", "NONE")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ICE)
-	var wingman_state := str(state.get("wingman_state", "NO WINGMAN"))
-	var wingman_color := CYAN if bool(state.get("wingman_deployed", false)) else MUTED
-	draw_string(ThemeDB.fallback_font, Vector2(32, 215), wingman_state, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, wingman_color)
-	draw_string(ThemeDB.fallback_font, Vector2(32, 232), "SHD", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, MUTED)
-	draw_bar(Rect2(61, 227, 118, 5), float(state.get("wingman_shield", 0.0)) / 100.0, CYAN)
-	draw_string(ThemeDB.fallback_font, Vector2(196, 232), "HULL", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, MUTED)
-	draw_bar(Rect2(231, 227, 129, 5), float(state.get("wingman_hull", 0.0)) / 100.0, BLUE)
-	draw_string(ThemeDB.fallback_font, Vector2(32, 256), "WHEEL PILOT   /   MMB ORDERS   /   R RETURN   /   H HOLD", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, MUTED)
-
+	var roster: Array = state.get("fleet_roster", [])
+	var deployed_count := int(state.get("deployed_count", 0))
+	var row_count := roster.size()
+	var chips_y := ROW_START + float(row_count) * ROW_HEIGHT + 3.0
 	var notice := str(state.get("notice", ""))
+	var panel_height := chips_y + (42.0 if not notice.is_empty() else 26.0)
+	var panel := Rect2(PANEL_X, PANEL_Y, PANEL_WIDTH, panel_height)
+	draw_panel(panel, CYAN)
+
+	draw_string(ThemeDB.fallback_font, Vector2(PANEL_X + 12, PANEL_Y + 19), "FLEET %02d/%02d" % [deployed_count, row_count], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ICE)
+	draw_string(ThemeDB.fallback_font, Vector2(PANEL_X + 104, PANEL_Y + 19), "SPD %03.0f" % float(state.get("pilot_speed", 0.0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, CYAN)
+	var counters := "T%02d O%02d C%02d" % [int(state.get("hostiles", 0)), int(state.get("targets", 0)), int(state.get("contacts", 0))]
+	draw_string(ThemeDB.fallback_font, Vector2(PANEL_X + 176, PANEL_Y + 19), counters, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, MUTED)
+
+	for i in range(row_count):
+		var item: Dictionary = roster[i]
+		var y := ROW_START + float(i) * ROW_HEIGHT
+		var role := str(item.get("role", "ST"))
+		var status := compact_state(str(item.get("state", "UNKNOWN")))
+		var is_pilot := role == "P"
+		var is_wingman := role == "W"
+		var row := Rect2(PANEL_X + 8, y, PANEL_WIDTH - 16, 21)
+		if is_pilot:
+			draw_rect(row, Color(0.025, 0.14, 0.19, 0.86))
+		elif is_wingman:
+			draw_rect(row, Color(0.035, 0.09, 0.15, 0.72))
+		var role_color := CYAN if is_pilot else (BLUE if is_wingman else (VIOLET if role == "AI" else MUTED))
+		draw_rect(Rect2(row.position + Vector2(2, 2), Vector2(17, 17)), Color(role_color.r, role_color.g, role_color.b, 0.16))
+		draw_rect(Rect2(row.position + Vector2(2, 2), Vector2(17, 17)), role_color, false, 1.0)
+		draw_string(ThemeDB.fallback_font, row.position + Vector2(6, 14), role, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, role_color)
+		draw_string(ThemeDB.fallback_font, row.position + Vector2(25, 14), str(item.get("name", "UNKNOWN")), HORIZONTAL_ALIGNMENT_LEFT, 88, 9, ICE)
+		var state_color := RED if status == "DISABLED" else (MUTED if status == "DOCKED" or status == "SERVICE" else CYAN)
+		draw_string(ThemeDB.fallback_font, row.position + Vector2(116, 14), status, HORIZONTAL_ALIGNMENT_LEFT, 66, 9, state_color)
+		draw_string(ThemeDB.fallback_font, row.position + Vector2(185, 14), "S", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, MUTED)
+		draw_bar(Rect2(row.position + Vector2(195, 8), Vector2(39, 5)), float(item.get("shield", 0.0)) / 100.0, CYAN)
+		draw_string(ThemeDB.fallback_font, row.position + Vector2(240, 14), "H", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, MUTED)
+		draw_bar(Rect2(row.position + Vector2(250, 8), Vector2(48, 5)), float(item.get("hull", 0.0)) / 100.0, BLUE)
+
+	draw_chip(Rect2(PANEL_X + 10, chips_y, 96, 21), "A", str(state.get("pilot_a", "")), CYAN)
+	draw_chip(Rect2(PANEL_X + 112, chips_y, 96, 21), "B", str(state.get("pilot_b", "")), BLUE)
+	draw_chip(Rect2(PANEL_X + 214, chips_y, 96, 21), "U", str(state.get("pilot_u", "")), VIOLET)
 	if not notice.is_empty():
-		draw_string(ThemeDB.fallback_font, Vector2(20, 286), notice, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, AMBER)
+		draw_string(ThemeDB.fallback_font, Vector2(PANEL_X + 12, chips_y + 37), notice, HORIZONTAL_ALIGNMENT_LEFT, PANEL_WIDTH - 24.0, 9, AMBER)
 
 	if bool(state.get("command_open", false)):
-		var menu := Rect2(Vector2((size.x - 372.0) * 0.5, size.y - 132.0), Vector2(372, 112))
+		var menu := Rect2(Vector2(PANEL_X, PANEL_Y + panel_height + 8.0), Vector2(PANEL_WIDTH, 102.0))
 		draw_panel(menu, CYAN)
-		draw_string(ThemeDB.fallback_font, menu.position + Vector2(16, 22), "WINGMAN ORDERS  /  " + str(state.get("command_target_name", "UNKNOWN")), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ICE)
+		draw_string(ThemeDB.fallback_font, menu.position + Vector2(12, 18), "WINGMAN ORDERS  /  " + str(state.get("command_target_name", "UNKNOWN")), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ICE)
 		var selected := int(state.get("command_choice", 0))
 		for i in range(ORDERS.size()):
-			var row := Rect2(menu.position + Vector2(12, 30 + i * 25), Vector2(menu.size.x - 24, 22))
+			var row := Rect2(menu.position + Vector2(9, 24 + i * 22), Vector2(menu.size.x - 18, 20))
 			if i == selected:
 				draw_rect(row, Color(0.035, 0.18, 0.25, 0.96))
 				draw_rect(row, CYAN, false, 1.0)
-			draw_string(ThemeDB.fallback_font, row.position + Vector2(9, 15), ("> " if i == selected else "  ") + ORDERS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ICE if i == selected else MUTED)
-		draw_string(ThemeDB.fallback_font, menu.position + Vector2(16, 105), "WHEEL SELECT   /   MMB EXECUTE   /   ESC OR RMB CANCEL", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, CYAN)
+			draw_string(ThemeDB.fallback_font, row.position + Vector2(8, 14), ("> " if i == selected else "  ") + ORDERS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ICE if i == selected else MUTED)
+		draw_string(ThemeDB.fallback_font, menu.position + Vector2(12, 96), "WHEEL SELECT  /  MMB EXECUTE  /  ESC OR RMB CANCEL", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, CYAN)

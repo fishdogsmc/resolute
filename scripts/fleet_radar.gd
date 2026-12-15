@@ -17,17 +17,17 @@ func draw_symbol(point: Vector2, kind: String, locked: bool = false) -> void:
 
 func draw_key(point: Vector2, kind: String, caption: String) -> void:
 	draw_symbol(point, kind)
-	draw_string(ThemeDB.fallback_font, point + Vector2(10, 4), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, FLEET_TEXT)
+	draw_string(ThemeDB.fallback_font, point + Vector2(9, 4), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, FLEET_TEXT)
 
 func _draw() -> void:
-	var center := Vector2(size.x * 0.5, 123.0)
-	var radius := minf(size.x * 0.5 - 16.0, 96.0)
+	var center := Vector2(size.x * 0.5, size.y * 0.43)
+	var radius := minf(size.x * 0.40, size.y * 0.32)
 	if radius <= 0.0:
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.012, 0.035, 0.065, 0.92))
 	draw_rect(Rect2(Vector2.ZERO, size), FLEET_BORDER, false, 1.0)
 	draw_string(ThemeDB.fallback_font, Vector2(12, 18), "TACTICAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, FLEET_TEXT)
-	draw_string(ThemeDB.fallback_font, Vector2(12, 232), "RNG %.0f u  /  FIXED AXIS" % detection_range, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("86bbce"))
+	draw_string(ThemeDB.fallback_font, Vector2(12, size.y - 40.0), "RNG %.0f u  /  FIXED AXIS" % detection_range, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("86bbce"))
 	draw_circle(center, radius, Color(0.018, 0.052, 0.085, 0.96))
 	for fraction in [0.33, 0.67]:
 		draw_arc(center, radius * fraction, 0.0, TAU, 64, FLEET_GRID, 1.0, true)
@@ -64,8 +64,8 @@ func _draw() -> void:
 		center - nose * 3.0,
 		center - nose * 6.0 - side * 5.0
 	]), Color("d8f8ff"))
-	draw_key(Vector2(16, 247), "hostile", "HOSTILE")
-	draw_key(Vector2(100, 247), "target", "TARGET")
-	draw_key(Vector2(180, 247), "nav", "NAV")
-	draw_key(Vector2(16, 263), "unknown", "UNKNOWN")
-	draw_key(Vector2(124, 263), "identified", "IDENTIFIED")
+	draw_key(Vector2(10, size.y - 24.0), "hostile", "HOSTILE")
+	draw_key(Vector2(82, size.y - 24.0), "target", "TARGET")
+	draw_key(Vector2(151, size.y - 24.0), "nav", "NAV")
+	draw_key(Vector2(10, size.y - 8.0), "unknown", "UNKNOWN")
+	draw_key(Vector2(108, size.y - 8.0), "identified", "IDENT")
